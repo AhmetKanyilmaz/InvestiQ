@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">InvestiQ</string>
+    <string name="title_activity_main">InvestiQ</string>
+    <string name="package_name">com.kanyilmazemirhan.investiq</string>
+    <string name="custom_url_scheme">com.kanyilmazemirhan.investiq</string>
+</resources>

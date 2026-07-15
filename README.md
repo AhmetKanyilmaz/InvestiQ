@@ -34,29 +34,64 @@ InvestiQ uygulamasını cihazınıza veya bilgisayarınıza kurmak için aşağ�
 
 📱 Android Cihazlar İçin (APK Yükleme)
 
-1.APK Dosyasını İndirin: En son yayınlanan InvestiQ APK dosyasını Releases sayfasından indirin.
-2.Bilinmeyen Kaynaklara İzin Verin: Cihazınızın Ayarlar > Güvenlik bölümüne gidin ve Bilinmeyen Kaynaklardan Uygulama Yüklemeye İzin Ver seçeneğini etkinleştirin.
-3.APK Dosyasını Kurun: İndirdiğiniz APK dosyasına dokunarak kurulumu başlatın.
+1.
+APK Dosyasını İndirin: En son yayınlanan InvestiQ APK dosyasını Releases sayfasından indirin.
+
+2.
+Bilinmeyen Kaynaklara İzin Verin: Cihazınızın Ayarlar > Güvenlik bölümüne gidin ve Bilinmeyen Kaynaklardan Uygulama Yüklemeye İzin Ver seçeneğini etkinleştirin.
+
+3.
+APK Dosyasını Kurun: İndirdiğiniz APK dosyasına dokunarak kurulumu başlatın.
 
 💻 Bilgisayarda Kurulum (Emülatör)
 
 Uygulamayı bilgisayarınızda denemek için bir Android emülatörü kullanabilirsiniz:
-1.Emülatör Kurun: BlueStacks, NoxPlayer veya Android Studio içindeki AVD Manager'ı indirin.
-2.APK'yı Sürükleyin: İndirdiğiniz InvestiQ.apk dosyasını emülatör penceresine sürükleyip bırakın.
-3.ADB ile Kurulum (Gelişmiş): Terminal üzerinden aşağıdaki komutu kullanabilirsiniz:
-Bash adb install InvestiQ.apk
+
+1.
+Emülatör Kurun: BlueStacks, NoxPlayer veya Android Studio içindeki AVD Manager'ı indirin.
+
+2.
+APK'yı Sürükleyin: İndirdiğiniz InvestiQ.apk dosyasını emülatör penceresine sürükleyip bırakın.
+
+3.
+ADB ile Kurulum (Gelişmiş): Terminal üzerinden aşağıdaki komutu kullanabilirsiniz:
+
+Bash
+
+
+adb install InvestiQ.apk
+
+
+
+
+
+
+
 
 Geliştirme Teknolojileri
+
 InvestiQ, modern ve performanslı bir deneyim sunmak için şu teknolojilerle inşa edilmiştir:
+
+•
 Framework: Capacitor
+
+•
 Frontend: React + Vite
+
+•
 Styling: TailwindCSS
 
-Veri Kaynakları: Binance API, Gold API,Yahoo Finance
+•
+Veri Kaynakları: Binance API, Gold API
+
 Katkıda Bulunma
+
 Projenin geliştirilmesine katkıda bulunmak isterseniz, lütfen bir pull request göndermeden önce mevcut sorunları inceleyin.
+
 Lisans
+
 Bu proje MIT Lisansı altında lisanslanmıştır.
+
 
 
 

@@ -1,4 +1,9 @@
 InvestiQ - Akıllı Yatırım Takipçiniz
+# 📱 InvestiQ
+[![Android APK İndir](https://img.shields.io/badge/Android-APK%20%C4%B0ndir-brightgreen?style=for-the-badge&logo=android&logoColor=white)](https://github.com/AhmetKanyilmaz/InvestiQ/releases/latest)
+[![GitHub Releases](https://img.shields.io/badge/T%C3%BCm-S%C3%BCr%C3%BCmler-blue?style=for-the-badge&logo=github)](https://github.com/AhmetKanyilmaz/InvestiQ/releases)
+
+InvestiQ, modern finansal varlık ve harcama yönetimi süreçlerini kolaylaştırmak için Ionic, Capacitor ve SQLite altyapısıyla geliştirilmiş, lokal öncelikli (local-first) ve yüksek performanslı bir mobil uygulamadır.
 InvestiQ, finansal varlıklarınızı kolayca yönetmenizi ve takip etmenizi sağlayan kapsamlı bir mobil uygulamadır. Gelirlerinizi, giderlerinizi, yatırımlarınızı ve bütçelerinizi tek bir yerden takip ederek finansal hedeflerinize ulaşmanıza yardımcı olur.
 Özellikler
 InvestiQ, finansal sağlığınızı kontrol altında tutmanız için bir dizi güçlü özellik sunar:

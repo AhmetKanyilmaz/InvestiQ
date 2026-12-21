@@ -4,11 +4,13 @@ export interface Profile {
   is_main: boolean;
 }
 
+export type AssetType = 'STOCK' | 'IPO' | 'FUND' | 'FX_GOLD' | 'CRYPTO';
+
 export interface Asset {
   id: number;
   profile_id: number;
   symbol: string;
-  type: 'STOCK' | 'IPO' | 'FUND' | 'FX_GOLD';
+  type: AssetType;
   quantity: number;
   average_cost: number;
   ipo_days: number;
@@ -56,8 +58,19 @@ export interface OpportunityCost {
   needed?: number;
 }
 
-export interface MarketData {
+export type QuoteStatus = 'live' | 'delayed' | 'stale' | 'unavailable';
+
+export interface MarketQuote {
   symbol: string;
-  price: number;
-  change: number;
+  price: number | null;
+  change: number | null;
+  currency: string;
+  source: string;
+  updatedAt: string | null;
+  isDelayed: boolean;
+  isStale: boolean;
+  status: QuoteStatus;
+  error?: string;
 }
+
+export interface MarketData extends MarketQuote {}

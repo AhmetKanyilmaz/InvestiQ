@@ -1,9 +1,9 @@
 # 📱 InvestiQ — Akıllı Yatırım ve Kişisel Finans Takipçisi
 
-[![Android APK İndir (v1.1.1)](https://img.shields.io/badge/Android-APK%20%C4%B0ndir%20(v1.1.1)-brightgreen?style=for-the-badge&logo=android&logoColor=white)](https://github.com/AhmetKanyilmaz/InvestiQ/releases)
+[![Android APK İndir (v1.1.1 Debug)](https://img.shields.io/badge/Android-APK%20%C4%B0ndir%20(v1.1.1%20Debug)-brightgreen?style=for-the-badge&logo=android&logoColor=white)](https://github.com/AhmetKanyilmaz/InvestiQ/releases/download/v1.1.1/InvestiQ-v1.1.1-debug.apk)
 [![GitHub Releases](https://img.shields.io/badge/T%C3%BCm-S%C3%BCr%C3%BCmler-blue?style=for-the-badge&logo=github)](https://github.com/AhmetKanyilmaz/InvestiQ/releases)
 
-> **Android Kurulum Notu (`v1.1.1`):** Güncel APK sürümü [GitHub Releases](https://github.com/AhmetKanyilmaz/InvestiQ/releases) sayfasında sunulmaktadır (`InvestiQ-v1.1.1-debug.apk`, `15,86 MB` / `16.629.358 byte`, SHA-256: `04d29664c8048ea304987d8a803cfe9743c0452675ecaaf9553a614cc44a07bf`). Bu derleme **Debug APK (ön izleme/test)** sürümüdür; cihazınızda `v1.0.0` release anahtarıyla imzalı APK kuruluysa verilerinizi koruyarak üzerine yükseltme yapabilmek için aynı release anahtarıyla imzalanmış sürümü bekleyin.
+> **Android Kurulum Notu (`v1.1.1` Pre-release):** Güncel APK dosyası doğrudan indirilebilir: [InvestiQ-v1.1.1-debug.apk](https://github.com/AhmetKanyilmaz/InvestiQ/releases/download/v1.1.1/InvestiQ-v1.1.1-debug.apk) (`15,86 MB` / `16.629.358 byte`, SHA-256: `04d29664c8048ea304987d8a803cfe9743c0452675ecaaf9553a614cc44a07bf`). Bu derleme **Debug / Pre-release APK** sürümüdür; cihazınızda `v1.0.0` release anahtarıyla imzalı APK kuruluysa verilerinizi koruyarak üzerine yükseltme yapabilmek için aynı release anahtarıyla imzalanmış sürümü bekleyin.
 
 InvestiQ, bireysel yatırımlarınızı, gelir-gider akışınızı, aboneliklerinizi, kategori bazlı bütçelerinizi ve hane halkı portföylerinizi tek bir yerden takip etmeniz için **React, TypeScript, Vite, TailwindCSS, Capacitor ve SQLite** altyapısıyla geliştirilmiş yerel öncelikli (local-first) bir kişisel finans uygulamasıdır.
 

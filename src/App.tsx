@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   LayoutDashboard, 
@@ -324,13 +324,60 @@ export default function App() {
     }
   }, [isDarkMode]);
 
-  useEffect(() => {
-    fetchData(true);
+  const lastMarketFetchRef = useRef<number>(0);
+
+  const refreshMarketOnly = useCallback(async (assetList: Asset[], forceRefresh = false) => {
+    const uniqueSymbols: string[] = Array.from(
+      new Set<string>(assetList.map((asset: Asset) => normalizeSymbol(asset.symbol, asset.type)))
+    );
+    const [prices, w] = await Promise.all([
+      api.getMarketPricesBatch(uniqueSymbols, { forceRefresh }),
+      api.getWatchlist(),
+    ]);
+    setMarketPrices(prices);
+    setWatchlist(w);
+    lastMarketFetchRef.current = Date.now();
   }, []);
 
-  const fetchData = async (showLoading = false) => {
+  const fetchData = useCallback(async (showLoading = false, scope: 'all' | 'portfolio' | 'incomes' | 'expenses' | 'profiles' | 'watchlist' = 'all') => {
     if (showLoading) setLoading(true);
     try {
+      if (scope === 'incomes') {
+        setIncomes(await api.getIncomes());
+        return;
+      }
+      if (scope === 'expenses') {
+        const [e, subs, b] = await Promise.all([
+          api.getExpenses(),
+          api.getSubscriptions(),
+          api.getBudgets(),
+        ]);
+        setExpenses(e);
+        setSubscriptions(subs);
+        setBudgets(b);
+        return;
+      }
+      if (scope === 'profiles') {
+        const [p, a] = await Promise.all([api.getProfiles(), api.getAssets()]);
+        setProfiles(p);
+        setAssets(a);
+        return;
+      }
+      if (scope === 'watchlist') {
+        setWatchlist(await api.getWatchlist());
+        return;
+      }
+      if (scope === 'portfolio') {
+        const a = await api.getAssets();
+        setAssets(a);
+        const uniqueSymbols: string[] = Array.from(
+          new Set<string>(a.map((asset: Asset) => normalizeSymbol(asset.symbol, asset.type)))
+        );
+        setMarketPrices(await api.getMarketPricesBatch(uniqueSymbols));
+        lastMarketFetchRef.current = Date.now();
+        return;
+      }
+
       const [p, a, e, inc, w, subs, processRes, b] = await Promise.all([
         api.getProfiles(),
         api.getAssets(),
@@ -341,27 +388,23 @@ export default function App() {
         api.processSubscriptions(),
         api.getBudgets()
       ]);
-      
-      // If any subscriptions were processed, fetch expenses again to get the new ones
+
       let finalExpenses = e;
       if (processRes && processRes.processedCount > 0) {
         finalExpenses = await api.getExpenses();
       }
 
-      // Show notifications for subscriptions due today only on initial load
       if (showLoading && processRes && processRes.notifications && processRes.notifications.length > 0) {
         const todayStr = new Date().toISOString().split('T')[0];
         const lastNotifDate = localStorage.getItem('lastNotificationDate');
-        
+
         if (lastNotifDate !== todayStr) {
           setNotifications(prev => [...prev, ...processRes.notifications]);
-          
-          // Auto-hide notifications after 10 seconds
+
           setTimeout(() => {
             setNotifications(prev => prev.filter(n => !processRes.notifications.includes(n)));
           }, 10000);
 
-          // Request and show system notifications (Web Notification API)
           if ('Notification' in window) {
             Notification.requestPermission().then(permission => {
               if (permission === 'granted') {
@@ -386,42 +429,58 @@ export default function App() {
       setIncomes(inc);
       setBudgets(b);
       setWatchlist(w);
-      
-      // Fetch market prices for unique symbols via centralized deduplicated batch service
+
       const uniqueSymbols: string[] = Array.from(new Set<string>(a.map((asset: Asset) => normalizeSymbol(asset.symbol, asset.type))));
       const prices = await api.getMarketPricesBatch(uniqueSymbols);
       setMarketPrices(prices);
+      lastMarketFetchRef.current = Date.now();
     } catch (error) {
       console.error("Error fetching data:", error);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    fetchData(true, 'all');
+  }, [fetchData]);
+
+  // Pause background activity; on foreground resume refresh only stale market quotes (>60s)
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        const elapsed = Date.now() - lastMarketFetchRef.current;
+        if (elapsed > 60_000) {
+          refreshMarketOnly(assets, false);
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [assets, refreshMarketOnly]);
 
   const calculateIpoProjection = (price: number, days: number) => {
     return price * Math.pow(1.10, days);
   };
 
-  const getTotalPortfolioValue = () => {
+  const totalPortfolioValue = useMemo(() => {
     return assets.reduce((total, asset) => {
-      let currentPrice = marketPrices[asset.symbol]?.price || asset.average_cost;
+      const quotePrice = marketPrices[normalizeSymbol(asset.symbol, asset.type)]?.price;
+      let currentPrice = quotePrice !== null && quotePrice !== undefined ? quotePrice : asset.average_cost;
       if (asset.type === 'IPO') {
         currentPrice = calculateIpoProjection(asset.average_cost, asset.ipo_days);
       }
       return total + (currentPrice * asset.quantity);
     }, 0);
-  };
+  }, [assets, marketPrices]);
 
-  const getTotalExpenses = () => expenses.reduce((sum, e) => sum + e.amount, 0);
-  const getTotalIncomes = () => incomes.reduce((sum, i) => sum + i.amount, 0);
+  const totalExpensesValue = useMemo(() => expenses.reduce((sum, e) => sum + e.amount, 0), [expenses]);
+  const totalIncomesValue = useMemo(() => incomes.reduce((sum, i) => sum + i.amount, 0), [incomes]);
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-sans flex flex-col md:flex-row relative overflow-hidden z-0">
-      {/* Decorative Background Mesh */}
-      <div className="absolute inset-0 z-[-1] pointer-events-none overflow-hidden">
-        <div className="absolute top-[-20%] left-[-10%] w-[50%] h-[50%] rounded-full bg-gradient-to-br from-indigo-500/10 to-purple-500/10 dark:from-indigo-500/5 dark:to-purple-500/5 blur-[120px]"></div>
-        <div className="absolute bottom-[-20%] right-[-10%] w-[50%] h-[50%] rounded-full bg-gradient-to-br from-emerald-500/10 to-teal-500/10 dark:from-emerald-500/5 dark:to-teal-500/5 blur-[120px]"></div>
-      </div>
+      {/* Lightweight Background Accent (avoids heavy GPU blur-[120px] on mobile WebView) */}
+      <div className="absolute inset-0 z-[-1] pointer-events-none bg-gradient-to-br from-indigo-50/40 via-transparent to-emerald-50/40 dark:from-indigo-950/20 dark:via-transparent dark:to-emerald-950/20" />
       
       {/* Mobile Header */}
       <div className="md:hidden bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200/50 dark:border-slate-800/50 p-4 flex items-center justify-between sticky top-0 z-20">
@@ -470,7 +529,7 @@ export default function App() {
       <nav className="
         fixed bottom-0 left-0 right-0 z-40
         md:static md:inset-y-0 md:w-64
-        bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl
+        bg-white/80 dark:bg-slate-900/80 bg-white/95 dark:bg-slate-900/95
         border-t md:border-t-0 md:border-r border-slate-200/50 dark:border-slate-800/50 
         p-2 md:p-4 
         flex flex-row md:flex-col gap-1 md:gap-2
@@ -574,9 +633,9 @@ export default function App() {
             {activeTab === 'dashboard' && (
               <DashboardView 
                 isDarkMode={isDarkMode}
-                totalPortfolio={getTotalPortfolioValue()} 
-                totalExpenses={getTotalExpenses()} 
-                totalIncomes={getTotalIncomes()}
+                totalPortfolio={totalPortfolioValue} 
+                totalExpenses={totalExpensesValue} 
+                totalIncomes={totalIncomesValue}
                 assets={assets}
                 expenses={expenses}
                 incomes={incomes}
@@ -584,7 +643,7 @@ export default function App() {
                 marketPrices={marketPrices}
                 watchlist={watchlist}
                 budgets={budgets}
-                onRefresh={fetchData}
+                onRefresh={() => fetchData(false, 'watchlist')}
               />
             )}
             {activeTab === 'portfolio' && (
@@ -593,13 +652,13 @@ export default function App() {
                 assets={assets} 
                 profiles={profiles} 
                 marketPrices={marketPrices}
-                onRefresh={fetchData} 
+                onRefresh={() => fetchData(false, 'portfolio')} 
               />
             )}
             {activeTab === 'incomes' && (
               <IncomesView 
                 incomes={incomes} 
-                onRefresh={fetchData} 
+                onRefresh={() => fetchData(false, 'incomes')} 
               />
             )}
             {activeTab === 'expenses' && (
@@ -607,13 +666,13 @@ export default function App() {
                 expenses={expenses} 
                 subscriptions={subscriptions}
                 budgets={budgets}
-                onRefresh={fetchData} 
+                onRefresh={() => fetchData(false, 'expenses')} 
               />
             )}
             {activeTab === 'profiles' && (
               <ProfilesView 
                 profiles={profiles} 
-                onRefresh={fetchData} 
+                onRefresh={() => fetchData(false, 'profiles')} 
               />
             )}
           </motion.div>
@@ -792,10 +851,14 @@ function DashboardView({ isDarkMode, totalPortfolio, totalExpenses, totalIncomes
   const [isAdding, setIsAdding] = useState(false);
   const [periodFilter, setPeriodFilter] = useState('all');
 
-  // Tarihleri parse etmek için yardımcı fonksiyon (SQLite UTC döndürür)
+  // Tarihleri güvenli şekilde parse et (hem SQLite UTC hem ISO 8601 destekler)
   const parseDate = (dateStr: string) => {
     if (!dateStr) return new Date();
-    return new Date(dateStr.replace(' ', 'T') + 'Z');
+    const normalized = dateStr.includes('T')
+      ? dateStr
+      : dateStr.replace(' ', 'T') + (dateStr.endsWith('Z') ? '' : 'Z');
+    const parsed = new Date(normalized);
+    return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
   };
 
   // Filtrelenmiş verileri getir
@@ -1045,7 +1108,7 @@ function DashboardView({ isDarkMode, totalPortfolio, totalExpenses, totalIncomes
       )}
       
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
-        <div className="bg-gradient-to-br from-emerald-500/10 to-teal-500/5 dark:from-emerald-500/10 dark:to-teal-500/5 backdrop-blur-xl p-4 md:p-5 rounded-xl shadow-md border border-emerald-500/20 dark:border-emerald-500/20">
+        <div className="bg-gradient-to-br from-emerald-500/10 to-teal-500/5 dark:from-emerald-500/10 dark:to-teal-500/5 bg-white/95 dark:bg-slate-900/95 p-4 md:p-5 rounded-xl shadow-md border border-emerald-500/20 dark:border-emerald-500/20">
           <div className="flex items-center gap-2 text-indigo-600 mb-2">
             <ArrowDownToLine size={18} />
             <h3 className="text-xs md:text-sm font-medium">Toplam Gelir</h3>
@@ -1060,7 +1123,7 @@ function DashboardView({ isDarkMode, totalPortfolio, totalExpenses, totalIncomes
           </div>
         </div>
 
-        <div className="bg-gradient-to-br from-rose-500/10 to-pink-500/5 dark:from-rose-500/10 dark:to-pink-500/5 backdrop-blur-xl p-4 md:p-5 rounded-xl shadow-md border border-rose-500/20 dark:border-rose-500/20">
+        <div className="bg-gradient-to-br from-rose-500/10 to-pink-500/5 dark:from-rose-500/10 dark:to-pink-500/5 bg-white/95 dark:bg-slate-900/95 p-4 md:p-5 rounded-xl shadow-md border border-rose-500/20 dark:border-rose-500/20">
           <div className="flex items-center gap-2 text-rose-500 mb-2">
             <TrendingDown size={18} />
             <h3 className="text-xs md:text-sm font-medium">Toplam Harcama</h3>
@@ -1075,7 +1138,7 @@ function DashboardView({ isDarkMode, totalPortfolio, totalExpenses, totalIncomes
           </div>
         </div>
 
-        <div className="bg-gradient-to-br from-indigo-500/10 to-purple-500/5 dark:from-indigo-500/10 dark:to-purple-500/5 backdrop-blur-xl p-4 md:p-5 rounded-xl shadow-md border border-indigo-500/20 dark:border-indigo-500/20">
+        <div className="bg-gradient-to-br from-indigo-500/10 to-purple-500/5 dark:from-indigo-500/10 dark:to-purple-500/5 bg-white/95 dark:bg-slate-900/95 p-4 md:p-5 rounded-xl shadow-md border border-indigo-500/20 dark:border-indigo-500/20">
           <div className="flex items-center gap-2 text-blue-600 mb-2">
             <Wallet size={18} />
             <h3 className="text-xs md:text-sm font-medium">Net Tasarruf</h3>
@@ -1090,7 +1153,7 @@ function DashboardView({ isDarkMode, totalPortfolio, totalExpenses, totalIncomes
           </div>
         </div>
 
-        <div className="bg-gradient-to-br from-amber-500/10 to-orange-500/5 dark:from-amber-500/10 dark:to-orange-500/5 backdrop-blur-xl p-4 md:p-5 rounded-xl shadow-md border border-amber-500/20 dark:border-amber-500/20">
+        <div className="bg-gradient-to-br from-amber-500/10 to-orange-500/5 dark:from-amber-500/10 dark:to-orange-500/5 bg-white/95 dark:bg-slate-900/95 p-4 md:p-5 rounded-xl shadow-md border border-amber-500/20 dark:border-amber-500/20">
           <div className="flex items-center gap-2 text-emerald-600 mb-2">
             <TrendingUp size={18} />
             <h3 className="text-xs md:text-sm font-medium">Hane Portföy</h3>
@@ -1106,7 +1169,7 @@ function DashboardView({ isDarkMode, totalPortfolio, totalExpenses, totalIncomes
         </div>
       </div>
 
-      <div className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 backdrop-blur-xl p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50">
+      <div className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 bg-white/95 dark:bg-slate-900/95 p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <h3 className="text-lg font-bold">Aylık Nakit Akışı ve Yatırım Trendi</h3>
           <div className="text-sm text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 rounded-lg border border-slate-100 dark:border-slate-800">
@@ -1131,15 +1194,15 @@ function DashboardView({ isDarkMode, totalPortfolio, totalExpenses, totalIncomes
                 formatter={(value: number) => [`₺${value.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}`, '']}
               />
               <Legend iconType="circle" wrapperStyle={{ fontSize: '12px', paddingTop: '20px', color: isDarkMode ? '#94a3b8' : '#64748b' }} />
-              <Bar dataKey="gelir" name="Gelir" fill="#6366f1" radius={[4, 4, 0, 0]} maxBarSize={40} isAnimationActive={true} animationDuration={1000} animationEasing="ease-out" />
-              <Bar dataKey="harcama" name="Harcama" fill="#f43f5e" radius={[4, 4, 0, 0]} maxBarSize={40} isAnimationActive={true} animationDuration={1000} animationBegin={200} animationEasing="ease-out" />
-              <Bar dataKey="yatirim" name="Yatırım (Maliyet)" fill="#10b981" radius={[4, 4, 0, 0]} maxBarSize={40} isAnimationActive={true} animationDuration={1000} animationBegin={400} animationEasing="ease-out" />
+              <Bar dataKey="gelir" name="Gelir" fill="#6366f1" radius={[4, 4, 0, 0]} maxBarSize={40} isAnimationActive={false} />
+              <Bar dataKey="harcama" name="Harcama" fill="#f43f5e" radius={[4, 4, 0, 0]} maxBarSize={40} isAnimationActive={false} />
+              <Bar dataKey="yatirim" name="Yatırım (Maliyet)" fill="#10b981" radius={[4, 4, 0, 0]} maxBarSize={40} isAnimationActive={false} />
             </BarChart>
           </ResponsiveContainer>
         </div>
       </div>
 
-      <div className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 backdrop-blur-xl p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50">
+      <div className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 bg-white/95 dark:bg-slate-900/95 p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
           <h3 className="text-lg font-bold">Piyasa Takip Listesi</h3>
           <form onSubmit={handleAddWatchlist} className="flex items-center gap-2">
@@ -1212,7 +1275,7 @@ function DashboardView({ isDarkMode, totalPortfolio, totalExpenses, totalIncomes
         )}
       </div>
 
-      <div className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 backdrop-blur-xl p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50">
+      <div className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 bg-white/95 dark:bg-slate-900/95 p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50">
         <h3 className="text-lg font-bold mb-4">Profil Bazlı Dağılım</h3>
         <div className="space-y-4">
           {profiles.map((p: Profile) => {
@@ -1520,7 +1583,7 @@ function InvestmentsView({ isDarkMode, assets, profiles, marketPrices, onRefresh
       
       {/* Top Cards (Always visible) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
-        <div className="bg-gradient-to-br from-indigo-500/10 to-purple-500/5 dark:from-indigo-500/10 dark:to-purple-500/5 backdrop-blur-xl p-4 md:p-5 rounded-xl shadow-md border border-indigo-500/20 dark:border-indigo-500/20 flex flex-col">
+        <div className="bg-gradient-to-br from-indigo-500/10 to-purple-500/5 dark:from-indigo-500/10 dark:to-purple-500/5 bg-white/95 dark:bg-slate-900/95 p-4 md:p-5 rounded-xl shadow-md border border-indigo-500/20 dark:border-indigo-500/20 flex flex-col">
           <div>
             <h3 className="text-xs md:text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">Toplam Portföy Değeri</h3>
             <p className="text-2xl md:text-4xl font-bold tracking-tight">₺{totalPortfolioValue.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}</p>
@@ -1557,7 +1620,7 @@ function InvestmentsView({ isDarkMode, assets, profiles, marketPrices, onRefresh
             </div>
           </div>
         </div>
-        <div className="bg-gradient-to-br from-emerald-500/10 to-teal-500/5 dark:from-emerald-500/10 dark:to-teal-500/5 backdrop-blur-xl p-4 md:p-5 rounded-xl shadow-md border border-emerald-500/20 dark:border-emerald-500/20 flex flex-col">
+        <div className="bg-gradient-to-br from-emerald-500/10 to-teal-500/5 dark:from-emerald-500/10 dark:to-teal-500/5 bg-white/95 dark:bg-slate-900/95 p-4 md:p-5 rounded-xl shadow-md border border-emerald-500/20 dark:border-emerald-500/20 flex flex-col">
           <div>
             <h3 className="text-xs md:text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">
               Toplam Kâr/Zarar
@@ -1593,7 +1656,7 @@ function InvestmentsView({ isDarkMode, assets, profiles, marketPrices, onRefresh
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Kâr/Zarar Özeti */}
-            <div className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 backdrop-blur-xl p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50">
+            <div className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 bg-white/95 dark:bg-slate-900/95 p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50">
               <button 
                 onClick={() => toggleCard('profit')}
                 className="w-full flex items-center justify-between text-lg font-bold mb-2 focus:outline-none"
@@ -1641,7 +1704,7 @@ function InvestmentsView({ isDarkMode, assets, profiles, marketPrices, onRefresh
             </div>
 
             {/* Kategori Dağılımı */}
-            <div className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 backdrop-blur-xl p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50">
+            <div className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 bg-white/95 dark:bg-slate-900/95 p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50">
               <button 
                 onClick={() => toggleCard('category')}
                 className="w-full flex items-center justify-between text-lg font-bold mb-2 focus:outline-none"
@@ -1677,7 +1740,7 @@ function InvestmentsView({ isDarkMode, assets, profiles, marketPrices, onRefresh
                                 paddingAngle={4}
                                 cornerRadius={6}
                                 dataKey="value"
-                                isAnimationActive={true}
+                                isAnimationActive={false}
                                 animationDuration={1000}
                                 animationEasing="ease-out"
                               >
@@ -1720,7 +1783,7 @@ function InvestmentsView({ isDarkMode, assets, profiles, marketPrices, onRefresh
             </div>
 
             {/* Sektörel Dağılım */}
-            <div className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 backdrop-blur-xl p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50">
+            <div className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 bg-white/95 dark:bg-slate-900/95 p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50">
               <button 
                 onClick={() => toggleCard('sector')}
                 className="w-full flex items-center justify-between text-lg font-bold mb-2 focus:outline-none"
@@ -1756,7 +1819,7 @@ function InvestmentsView({ isDarkMode, assets, profiles, marketPrices, onRefresh
                                 paddingAngle={4}
                                 cornerRadius={6}
                                 dataKey="value"
-                                isAnimationActive={true}
+                                isAnimationActive={false}
                                 animationDuration={1000}
                                 animationBegin={200}
                                 animationEasing="ease-out"
@@ -1800,7 +1863,7 @@ function InvestmentsView({ isDarkMode, assets, profiles, marketPrices, onRefresh
             </div>
 
             {/* Hisse Dağılımı */}
-            <div className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 backdrop-blur-xl p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50">
+            <div className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 bg-white/95 dark:bg-slate-900/95 p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50">
               <button 
                 onClick={() => toggleCard('stock')}
                 className="w-full flex items-center justify-between text-lg font-bold mb-2 focus:outline-none"
@@ -1836,7 +1899,7 @@ function InvestmentsView({ isDarkMode, assets, profiles, marketPrices, onRefresh
                                 paddingAngle={4}
                                 cornerRadius={6}
                                 dataKey="value"
-                                isAnimationActive={true}
+                                isAnimationActive={false}
                                 animationDuration={1000}
                                 animationBegin={400}
                                 animationEasing="ease-out"
@@ -1885,7 +1948,7 @@ function InvestmentsView({ isDarkMode, assets, profiles, marketPrices, onRefresh
       {subTab === 'assets' && (
         <div className="space-y-6">
           {/* Add Asset Form */}
-          <form onSubmit={handleAdd} className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 backdrop-blur-xl p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <form onSubmit={handleAdd} className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 bg-white/95 dark:bg-slate-900/95 p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         <div>
           <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Profil</label>
           <select 
@@ -2033,7 +2096,7 @@ function InvestmentsView({ isDarkMode, assets, profiles, marketPrices, onRefresh
           if (group.length === 0) return null;
 
           return (
-            <div key={groupKey} className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 backdrop-blur-xl rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50 overflow-hidden">
+            <div key={groupKey} className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 bg-white/95 dark:bg-slate-900/95 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50 overflow-hidden">
               <div className="bg-slate-50 dark:bg-slate-950 px-4 py-3 md:px-6 md:py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
                 <h3 className="font-bold text-sm md:text-base text-slate-800 dark:text-slate-200">{groupLabels[groupKey]}</h3>
                 <span className="text-[10px] md:text-xs font-medium text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700">
@@ -2155,7 +2218,7 @@ function InvestmentsView({ isDarkMode, assets, profiles, marketPrices, onRefresh
           );
         })}
         {assets.length === 0 && (
-          <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl p-8 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50 text-center">
+          <div className="bg-white/80 dark:bg-slate-900/80 bg-white/95 dark:bg-slate-900/95 p-8 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50 text-center">
             <p className="text-slate-500 dark:text-slate-400">Henüz varlık eklenmemiş. Yukarıdaki formdan yatırım ekleyebilirsiniz.</p>
           </div>
         )}
@@ -2205,7 +2268,7 @@ function IncomesView({ incomes, onRefresh }: any) {
     <div className="space-y-6">
       <h2 className="text-3xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-slate-800 to-slate-500 dark:from-white dark:to-slate-400">Gelirler</h2>
       
-      <form onSubmit={handleAdd} className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 backdrop-blur-xl p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50 grid grid-cols-1 md:grid-cols-4 gap-4">
+      <form onSubmit={handleAdd} className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 bg-white/95 dark:bg-slate-900/95 p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50 grid grid-cols-1 md:grid-cols-4 gap-4">
         <div>
           <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Tutar (₺)</label>
           <input 
@@ -2249,7 +2312,7 @@ function IncomesView({ incomes, onRefresh }: any) {
         </div>
       </form>
 
-      <div className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 backdrop-blur-xl rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50 overflow-hidden">
+      <div className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 bg-white/95 dark:bg-slate-900/95 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 font-medium border-b border-slate-200 dark:border-slate-700">
@@ -2460,7 +2523,7 @@ function ExpensesView({ expenses, subscriptions, budgets, onRefresh }: any) {
       )}
 
       {subTab === 'subscriptions' && (
-        <div className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 backdrop-blur-xl p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50">
+        <div className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 bg-white/95 dark:bg-slate-900/95 p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50">
           <h3 className="text-lg font-bold mb-4">Popüler Abonelikler (Seç ve Fiyat Gir)</h3>
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
             {POPULAR_SUBSCRIPTIONS.map(sub => {
@@ -2482,7 +2545,7 @@ function ExpensesView({ expenses, subscriptions, budgets, onRefresh }: any) {
         </div>
       )}
 
-      <form onSubmit={handleAdd} className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 backdrop-blur-xl p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50 grid grid-cols-1 md:grid-cols-12 gap-4">
+      <form onSubmit={handleAdd} className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 bg-white/95 dark:bg-slate-900/95 p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50 grid grid-cols-1 md:grid-cols-12 gap-4">
         <div className="md:col-span-3">
           <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Tutar (₺)</label>
           <input 
@@ -2548,7 +2611,7 @@ function ExpensesView({ expenses, subscriptions, budgets, onRefresh }: any) {
         </div>
       </form>
 
-      <div className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 backdrop-blur-xl rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50 overflow-hidden">
+      <div className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 bg-white/95 dark:bg-slate-900/95 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50 overflow-hidden">
         <div className="overflow-x-auto">
           {subTab === 'expenses' ? (
             <table className="w-full text-left text-sm">
@@ -2714,7 +2777,7 @@ function ProfilesView({ profiles, onRefresh }: any) {
       <h2 className="text-3xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-slate-800 to-slate-500 dark:from-white dark:to-slate-400">Hane Halkı Yönetimi</h2>
       <p className="text-slate-500 dark:text-slate-400">Halka arzlara eş-dost adına giriyorsanız, buradan profil ekleyerek yatırımları ayrıştırabilirsiniz.</p>
       
-      <form onSubmit={handleAdd} className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 backdrop-blur-xl p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50 flex gap-4 items-end">
+      <form onSubmit={handleAdd} className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 bg-white/95 dark:bg-slate-900/95 p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50 flex gap-4 items-end">
         <div className="flex-1">
           <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Yeni Profil Adı</label>
           <input 
@@ -2732,7 +2795,7 @@ function ProfilesView({ profiles, onRefresh }: any) {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {profiles.map((p: Profile) => (
-          <div key={p.id} className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 backdrop-blur-xl p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50 flex items-center justify-between">
+          <div key={p.id} className="bg-gradient-to-br from-white/90 to-slate-50/80 dark:from-slate-900/90 dark:to-slate-800/80 bg-white/95 dark:bg-slate-900/95 p-5 rounded-xl shadow-lg border border-white/20 dark:border-slate-700/50 flex items-center justify-between">
             <div className="flex items-center gap-4">
               <div className={`w-12 h-12 rounded-full flex items-center justify-center text-lg font-bold ${p.is_main ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'}`}>
                 {p.name.charAt(0)}

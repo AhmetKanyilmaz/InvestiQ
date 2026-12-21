@@ -10,7 +10,8 @@
     "clean": "rm -rf dist",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "claim-legacy-data": "tsx src/server/claimLegacyData.ts"
   },
   "dependencies": {
     "@capacitor-community/sqlite": "^8.1.1",

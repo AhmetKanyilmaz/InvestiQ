@@ -59,7 +59,7 @@
 - **TypeScript (`npm run typecheck`)**: **BAŞARILI** (0 hata)
 - **Vitest (`npm test`)**: **5 test dosyası, 25/25 test BAŞARILI** (`1.93 s`)
   - `tests/numberFormat.test.ts` (7 test): `tr-TR` para/sayı formatlama, ardışık klavye yazımı (`25000`, `1250000`, `25000,50`, `0,00001234`), imleç koruma, silme, US/TR yapıştırma ayrımı ve sayısal ayrıştırma
-  - `tests/serverSecurity.test.ts` (4 test): `AUTH_SECRET` zorunluluğu, 401 yetkisiz erişim, kullanıcılar arası izolasyon/IDOR engelleme, eski `user_id=0` kayıtlarının yalnızca ilk sahip tarafından açık onayla sahiplenilmesi
+  - `tests/serverSecurity.test.ts` (4 test): `AUTH_SECRET` zorunluluğu, 401 yetkisiz erişim, kullanıcılar arası izolasyon/IDOR engelleme, HTTP üzerinden eski `user_id=0` devralmanın engellenmesi ve operatör yerel CLI (`claimLegacyData.ts`) ile yedekli/çakışma kontrollü aktarım
   - `tests/marketData.test.ts` (7 test): Başarılı sorgu, erişilememe, timeout/abort, HTTP 429 rate limit, bozuk yanıt reddi, cache + eski veri fallback, request deduplication, `Binance (USDT/TRY Yaklaşık)` etiketi
   - `tests/financialCalculations.test.ts` (5 test): IEEE-754 hassasiyeti, ağırlıklı ortalama maliyet, eksik fiyatın sıfır sayılmaması, nakit akışı/bütçe/döviz dönüşümü, Şubat ayı abonelik gün sabitleme
   - `tests/serverSecurity.test.ts` (3 test): `AUTH_SECRET` zorunluluğu, 401 yetkisiz erişim engeli, kullanıcılar arası izolasyon ve IDOR engelleme

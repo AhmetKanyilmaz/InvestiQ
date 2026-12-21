@@ -57,8 +57,9 @@
 ## 4. Otomatik Test, Build ve Güvenlik Taraması Sonuçları
 
 - **TypeScript (`npm run typecheck`)**: **BAŞARILI** (0 hata)
-- **Vitest (`npm test`)**: **5 test dosyası, 21/21 test BAŞARILI** (`1.66 s`)
-  - `tests/numberFormat.test.ts` (4 test): `tr-TR` para/sayı formatlama, canlı giriş formatlama, yapıştırma, kripto 8-ondalık hassasiyet ve sayısal ayrıştırma
+- **Vitest (`npm test`)**: **5 test dosyası, 25/25 test BAŞARILI** (`1.93 s`)
+  - `tests/numberFormat.test.ts` (7 test): `tr-TR` para/sayı formatlama, ardışık klavye yazımı (`25000`, `1250000`, `25000,50`, `0,00001234`), imleç koruma, silme, US/TR yapıştırma ayrımı ve sayısal ayrıştırma
+  - `tests/serverSecurity.test.ts` (4 test): `AUTH_SECRET` zorunluluğu, 401 yetkisiz erişim, kullanıcılar arası izolasyon/IDOR engelleme, eski `user_id=0` kayıtlarının yalnızca ilk sahip tarafından açık onayla sahiplenilmesi
   - `tests/marketData.test.ts` (7 test): Başarılı sorgu, erişilememe, timeout/abort, HTTP 429 rate limit, bozuk yanıt reddi, cache + eski veri fallback, request deduplication, `Binance (USDT/TRY Yaklaşık)` etiketi
   - `tests/financialCalculations.test.ts` (5 test): IEEE-754 hassasiyeti, ağırlıklı ortalama maliyet, eksik fiyatın sıfır sayılmaması, nakit akışı/bütçe/döviz dönüşümü, Şubat ayı abonelik gün sabitleme
   - `tests/serverSecurity.test.ts` (3 test): `AUTH_SECRET` zorunluluğu, 401 yetkisiz erişim engeli, kullanıcılar arası izolasyon ve IDOR engelleme
@@ -75,13 +76,13 @@
 **Test Ortamı:** `Pixel_3a` AVD, Android 15 (API 35, `sdk_gphone16k_x86_64`), 4 GB RAM, host GPU (`NVIDIA GeForce GTX 1650`), ADB + WebView Chrome DevTools Protocol (CDP).
 
 ### 5.1. APK ve Uyumluluk Bilgileri
-- **APK Türü:** **Debug APK** (`android/app/build/outputs/apk/debug/app-debug.apk`, Release asset adı: `InvestiQ-v1.1.0-debug.apk`)
-- **Boyut:** `16.629.106 byte` (`~15,86 MB`)
-- **SHA-256:** `8280c828b0964c6127167e9992b4e51aeaf13714b65877b6442f73c747645124`
+- **APK Türü:** **Debug APK** (`android/app/build/outputs/apk/debug/app-debug.apk`, Taslak Release asset adı: `InvestiQ-v1.1.1-debug.apk`)
+- **Boyut:** `16.629.358 byte` (`~15,86 MB`)
+- **SHA-256:** `04d29664c8048ea304987d8a803cfe9743c0452675ecaaf9553a614cc44a07bf`
 - **Uyumluluk (`main` / `v1.0.0` ile karşılaştırma):**
   - `applicationId`: `com.kanyilmazemirhan.investiq` (korundu)
-  - `versionCode`: `1` → **`2`**, `versionName`: `1.0` → **`1.1.0`**
-  - **İmzalama ve Yükseltme Notu:** Mevcut APK debug anahtarı ile imzalıdır. Cihazda önceden `v1.0.0` release anahtarıyla imzalanmış APK kuruluysa, mevcut kullanıcı verilerini silmeden üzerine kurulum (`in-place upgrade`) için aynı release keystore ile imzalanması gerekir. Emülatörde `versionCode 1` (debug) → `versionCode 2` (debug) üzerine kurulum (`adb install -r`) mevcut SQLite verilerini koruyarak doğrulanmıştır.
+  - `versionCode`: `1` → **`3`**, `versionName`: `1.0` → **`1.1.1`**
+  - **İmzalama ve Yükseltme Notu:** Mevcut APK debug anahtarı ile imzalıdır. Cihazda önceden `v1.0.0` release anahtarıyla imzalanmış APK kuruluysa, mevcut kullanıcı verilerini silmeden üzerine kurulum (`in-place upgrade`) için aynı release keystore ile imzalanması gerekir. Emülatörde `versionCode 2` → `versionCode 3` üzerine kurulum (`adb install -r`) mevcut SQLite verilerini koruyarak ve canlı `2 → 25 → 250 → 2.500 → 25.000` girişini doğrulayarak test edilmiştir.
 
 ### 5.2. Ölçülen Android Runtime Metrikleri
 > Önceki sürüm için aynı koşullarda cihaz/emülatör ölçümü bulunmadığından uydurma öncesi/sonrası karşılaştırma yapılmamıştır; yalnızca mevcut derlemenin gerçek ölçümleri raporlanmaktadır.

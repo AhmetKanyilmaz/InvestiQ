@@ -1,5 +1,10 @@
 import React, { forwardRef, useLayoutEffect, useRef } from 'react';
-import { formatLiveNumericInputTR } from '../utils/numberFormat';
+import {
+  computeCaretPositionAfterFormat,
+  countTokensBeforeCaret,
+  formatLiveNumericInputTR,
+  formatPastedNumericInputTR,
+} from '../utils/numberFormat';
 
 export interface TurkishNumberInputProps
   extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' | 'onChange' | 'inputMode'> {
@@ -11,11 +16,12 @@ export interface TurkishNumberInputProps
 /**
  * Turkish-formatted numeric input with:
  * - Live thousand separator (".") and decimal comma (",") formatting
+ * - Separate paste handling for US-decimal ("25000.50") and TR-formatted ("₺25.000,50") values
  * - Caret position preservation during typing, deletion, and copy-paste
  * - Android numeric/decimal keyboard compatibility via inputMode="decimal"
  */
 export const TurkishNumberInput = forwardRef<HTMLInputElement, TurkishNumberInputProps>(
-  function TurkishNumberInput({ value, onChange, maxDecimals = 2, onKeyDown, ...rest }, forwardedRef) {
+  function TurkishNumberInput({ value, onChange, maxDecimals = 2, onKeyDown, onPaste, ...rest }, forwardedRef) {
     const innerRef = useRef<HTMLInputElement | null>(null);
     const pendingCaretTokensRef = useRef<number | null>(null);
 
@@ -34,56 +40,61 @@ export const TurkishNumberInput = forwardRef<HTMLInputElement, TurkishNumberInpu
       if (!el || targetTokens === null) return;
       pendingCaretTokensRef.current = null;
 
-      // Map digit/comma token count back to exact character index in formatted string
-      let tokensSeen = 0;
-      let newPos = 0;
-      for (let i = 0; i < value.length; i++) {
-        if (tokensSeen >= targetTokens) break;
-        const ch = value[i];
-        if ((ch >= '0' && ch <= '9') || ch === ',') {
-          tokensSeen++;
-        }
-        newPos = i + 1;
-      }
+      const newPos = computeCaretPositionAfterFormat(value, targetTokens);
       try {
         el.setSelectionRange(newPos, newPos);
       } catch {
-        // Ignore on unsupported input types
+        // Ignore on unsupported environments
       }
     }, [value]);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
       const raw = e.target.value;
       const selectionEnd = e.target.selectionEnd ?? raw.length;
-
-      // Count significant characters (digits and comma) before caret
-      let tokensBeforeCaret = 0;
-      for (let i = 0; i < selectionEnd; i++) {
-        const ch = raw[i];
-        if ((ch >= '0' && ch <= '9') || ch === ',') {
-          tokensBeforeCaret++;
-        }
-      }
-
+      const tokensBeforeCaret = countTokensBeforeCaret(raw, selectionEnd);
       const formatted = formatLiveNumericInputTR(raw, maxDecimals);
       pendingCaretTokensRef.current = tokensBeforeCaret;
       onChange(formatted);
     };
 
+    const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+      onPaste?.(e);
+      if (e.defaultPrevented) return;
+      const pastedText = e.clipboardData?.getData('text') ?? '';
+      if (!pastedText) return;
+
+      e.preventDefault();
+      const el = innerRef.current;
+      const start = el?.selectionStart ?? value.length;
+      const end = el?.selectionEnd ?? value.length;
+
+      // If replacing entire field or empty field, use full paste parser directly
+      const isFullReplace = start === 0 && end === value.length;
+      if (isFullReplace || !value) {
+        const formatted = formatPastedNumericInputTR(pastedText, maxDecimals);
+        pendingCaretTokensRef.current = countTokensBeforeCaret(formatted, formatted.length);
+        onChange(formatted);
+        return;
+      }
+
+      // Partial paste inside existing value
+      const cleanedPasted = formatPastedNumericInputTR(pastedText, maxDecimals);
+      const combined = value.slice(0, start) + cleanedPasted + value.slice(end);
+      const tokensBefore = countTokensBeforeCaret(value.slice(0, start) + cleanedPasted, start + cleanedPasted.length);
+      const formatted = formatLiveNumericInputTR(combined, maxDecimals);
+      pendingCaretTokensRef.current = tokensBefore;
+      onChange(formatted);
+    };
+
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-      // If user presses Backspace right after a thousand-separator dot, remove the digit before the dot
+      // Backspace right after a thousand-separator dot removes the digit before the dot
       if (e.key === 'Backspace' && innerRef.current) {
         const start = innerRef.current.selectionStart ?? 0;
         const end = innerRef.current.selectionEnd ?? 0;
         if (start === end && start > 1 && value[start - 1] === '.') {
           e.preventDefault();
           const withoutPrevDigit = value.slice(0, start - 2) + value.slice(start);
-          let tokensBefore = 0;
-          for (let i = 0; i < start - 2; i++) {
-            const ch = value[i];
-            if ((ch >= '0' && ch <= '9') || ch === ',') tokensBefore++;
-          }
-          pendingCaretTokensRef.current = tokensBefore;
+          pendingCaretTokensRef.current = countTokensBeforeCaret(value, start - 2);
           onChange(formatLiveNumericInputTR(withoutPrevDigit, maxDecimals));
           return;
         }
@@ -100,6 +111,7 @@ export const TurkishNumberInput = forwardRef<HTMLInputElement, TurkishNumberInpu
         autoComplete="off"
         value={value}
         onChange={handleChange}
+        onPaste={handlePaste}
         onKeyDown={handleKeyDown}
       />
     );

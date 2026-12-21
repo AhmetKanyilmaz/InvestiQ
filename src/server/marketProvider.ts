@@ -135,6 +135,35 @@ async function fetchYahooDirect(yahooSymbol: string, outputSymbol: string): Prom
   return null;
 }
 
+async function fetchFrankfurterFx(baseCurrency: string, outputSymbol: string): Promise<MarketQuote | null> {
+  try {
+    const res = await fetchJsonWithRetry(
+      'frankfurter',
+      `https://api.frankfurter.app/latest?from=${encodeURIComponent(baseCurrency)}&to=TRY`
+    );
+    if (res.status === 200 && res.data && typeof res.data === 'object') {
+      const rates = (res.data as Record<string, unknown>).rates as Record<string, unknown> | undefined;
+      const rate = Number(rates?.TRY);
+      if (Number.isFinite(rate) && rate > 0) {
+        return {
+          symbol: outputSymbol,
+          price: rate,
+          change: null,
+          currency: 'TRY',
+          source: 'Frankfurter (ECB Günlük Kur)',
+          updatedAt: new Date().toISOString(),
+          isDelayed: true,
+          isStale: false,
+          status: 'delayed',
+        };
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
 async function resolveServerQuote(symbol: string): Promise<MarketQuote> {
   try {
     if (symbol === 'USDTRY') {
@@ -143,7 +172,11 @@ async function resolveServerQuote(symbol: string): Promise<MarketQuote> {
       if (yf) {
         return { ...yf, source: 'Yahoo Finance (USD/TRY Gecikmeli)' };
       }
-      // 2. Fallback proxy: Binance USDT/TRY explicitly labeled as approximate
+      // 2. Secondary: Frankfurter ECB daily reference FX rate (aligned with client)
+      const ff = await fetchFrankfurterFx('USD', 'USDTRY');
+      if (ff) return ff;
+
+      // 3. Fallback proxy: Binance USDT/TRY explicitly labeled as approximate
       try {
         const res = await fetchJsonWithRetry('binance', 'https://api.binance.com/api/v3/ticker/24hr?symbol=USDTTRY');
         if (res.status === 200) {
@@ -170,7 +203,10 @@ async function resolveServerQuote(symbol: string): Promise<MarketQuote> {
 
     if (FX_YAHOO_MAP[symbol]) {
       const yf = await fetchYahooDirect(FX_YAHOO_MAP[symbol], symbol);
-      return yf ?? staleOrUnavailable(symbol, `${symbol} verisi alınamadı`);
+      if (yf) return yf;
+      const ff = await fetchFrankfurterFx(symbol.slice(0, 3), symbol);
+      if (ff) return ff;
+      return staleOrUnavailable(symbol, `${symbol} verisi alınamadı`);
     }
 
     if (METAL_GOLD_API_MAP[symbol]) {
@@ -232,6 +268,22 @@ async function resolveServerQuote(symbol: string): Promise<MarketQuote> {
       if (res.status === 200) {
         const parsed = parseBinance24hr(res.data);
         if (parsed) {
+          if (pair.endsWith('USDT')) {
+            const usdTry = await getServerMarketQuote('USDTRY');
+            if (usdTry.price !== null) {
+              return {
+                symbol,
+                price: parsed.price * usdTry.price,
+                change: parsed.change,
+                currency: 'TRY',
+                source: 'Binance',
+                updatedAt: new Date().toISOString(),
+                isDelayed: false,
+                isStale: usdTry.isStale,
+                status: usdTry.isStale ? 'stale' : 'live',
+              };
+            }
+          }
           return {
             symbol,
             price: parsed.price,

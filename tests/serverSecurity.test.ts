@@ -156,4 +156,94 @@ describe('Express Server Security & Multi-User Isolation', () => {
       (await fetch(`${baseUrl}/api/incomes/${incomeA.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${tokenA}` } })).status
     ).toBe(200);
   });
+
+  it('preserves legacy user_id=0 rows and allows only the first owner to explicitly claim them', async () => {
+    const Database = (await import('better-sqlite3')).default;
+    const os = await import('os');
+    const path = await import('path');
+    const fs = await import('fs');
+    const tmpDbPath = path.join(os.tmpdir(), `investiq_legacy_test_${Date.now()}.db`);
+
+    // Create a legacy v1.0.0 database WITHOUT user_id columns
+    const legacyDb = new Database(tmpDbPath);
+    legacyDb.exec(`
+      CREATE TABLE profiles (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, is_main BOOLEAN DEFAULT 0);
+      CREATE TABLE assets (id INTEGER PRIMARY KEY AUTOINCREMENT, profile_id INTEGER NOT NULL, symbol TEXT NOT NULL, type TEXT NOT NULL, quantity REAL NOT NULL, average_cost REAL NOT NULL, ipo_days INTEGER DEFAULT 0, created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
+      CREATE TABLE expenses (id INTEGER PRIMARY KEY AUTOINCREMENT, amount REAL NOT NULL, description TEXT, category TEXT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
+      CREATE TABLE incomes (id INTEGER PRIMARY KEY AUTOINCREMENT, amount REAL NOT NULL, description TEXT, category TEXT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
+      CREATE TABLE watchlist (id INTEGER PRIMARY KEY AUTOINCREMENT, symbol TEXT NOT NULL UNIQUE, created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
+      CREATE TABLE subscriptions (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, amount REAL NOT NULL, category TEXT, billing_day INTEGER NOT NULL, last_processed_date TEXT, is_active BOOLEAN DEFAULT 1, created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
+      CREATE TABLE budgets (id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL UNIQUE, limit_amount REAL NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
+      INSERT INTO profiles (name, is_main) VALUES ('Eski Portföy', 1);
+      INSERT INTO incomes (amount, description, category) VALUES (42000, 'Eski Maaş', 'Maaş');
+      INSERT INTO expenses (amount, description, category) VALUES (900, 'Eski Market', 'Market & Gıda');
+    `);
+    legacyDb.close();
+
+    const { app: upgradedApp, db: upgradedDb } = createApp({
+      dbPath: tmpDbPath,
+      authSecret: 'legacy-test-secret-key-with-at-least-32-chars-012345',
+      enableRateLimit: false,
+    });
+    const srv = await new Promise<http.Server>((resolve) => {
+      const s = upgradedApp.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    const url = `http://127.0.0.1:${(srv.address() as { port: number }).port}`;
+
+    try {
+      // Register Owner (first user) and Second User
+      const ownerReg = await (
+        await fetch(`${url}/api/auth/register`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: 'owner_first', password: 'StrongPassword123!' }),
+        })
+      ).json();
+      const otherReg = await (
+        await fetch(`${url}/api/auth/register`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: 'other_second', password: 'StrongPassword456!' }),
+        })
+      ).json();
+
+      // Second user CANNOT claim legacy data
+      const otherStatus = await (
+        await fetch(`${url}/api/auth/legacy-status`, { headers: { Authorization: `Bearer ${otherReg.token}` } })
+      ).json();
+      expect(otherStatus.canClaim).toBe(false);
+
+      const otherClaim = await fetch(`${url}/api/auth/claim-legacy-data`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${otherReg.token}` },
+        body: JSON.stringify({ confirm: true }),
+      });
+      expect(otherClaim.status).toBe(403);
+
+      // First owner sees legacy status and claims legacy records explicitly
+      const ownerStatus = await (
+        await fetch(`${url}/api/auth/legacy-status`, { headers: { Authorization: `Bearer ${ownerReg.token}` } })
+      ).json();
+      expect(ownerStatus.hasLegacyData).toBe(true);
+      expect(ownerStatus.counts.incomes).toBe(1);
+      expect(ownerStatus.counts.expenses).toBe(1);
+
+      const claimRes = await fetch(`${url}/api/auth/claim-legacy-data`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerReg.token}` },
+        body: JSON.stringify({ confirm: true }),
+      });
+      expect(claimRes.status).toBe(200);
+
+      // Claimed legacy income & expense are now accessible to owner
+      const ownerIncomes = await (
+        await fetch(`${url}/api/incomes`, { headers: { Authorization: `Bearer ${ownerReg.token}` } })
+      ).json();
+      expect(ownerIncomes.some((i: any) => i.description === 'Eski Maaş' && i.amount === 42000)).toBe(true);
+    } finally {
+      await new Promise<void>((resolve) => srv.close(() => resolve()));
+      upgradedDb.close();
+      fs.rmSync(tmpDbPath, { force: true });
+    }
+  });
 });

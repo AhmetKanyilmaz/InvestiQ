@@ -2,6 +2,13 @@
 
 All notable changes to InvestiQ are documented in this file.
 
+## [1.1.1] — `feature/performance-reliability-improvements`
+
+### Fixed
+- Separated live keyboard formatting (`formatLiveNumericInputTR`) from paste parsing (`formatPastedNumericInputTR`) so sequential typing (`2` → `25` → `250` → `2.500` → `25.000`, `1.250.000`, `25.000,50`, `0,00001234`) never misinterprets existing thousand-separator dots as decimal points.
+- Added safe, explicit, transactional legacy `user_id = 0` data claim endpoints (`GET /api/auth/legacy-status`, `POST /api/auth/claim-legacy-data`) restricted to the primary server owner (`MIN(id)`) with `{ confirm: true }`, preventing legacy server records from becoming inaccessible or being assigned to arbitrary accounts.
+- Aligned server-side (`src/server/marketProvider.ts`) FX and crypto fallback chains with client-side (`src/services/marketData.ts`) behavior (Yahoo Finance → Frankfurter ECB → Binance USDT/TRY Yaklaşık, plus `*USDT` crypto TRY conversion).
+
 ## [1.1.0] — `feature/performance-reliability-improvements`
 
 ### Added

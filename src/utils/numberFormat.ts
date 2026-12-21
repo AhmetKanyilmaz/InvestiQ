@@ -10,13 +10,6 @@ export interface FormatNumberOptions {
   maximumFractionDigits?: number;
 }
 
-/**
- * Format a numeric value in tr-TR locale.
- * Examples:
- * - formatNumberTR(25000) -> "25.000"
- * - formatNumberTR(1250000) -> "1.250.000"
- * - formatNumberTR(25000.5, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) -> "25.000,50"
- */
 export function formatNumberTR(value: number, options: FormatNumberOptions = {}): string {
   if (!Number.isFinite(value)) return '0';
   const { minimumFractionDigits = 0, maximumFractionDigits = 2 } = options;
@@ -26,10 +19,6 @@ export function formatNumberTR(value: number, options: FormatNumberOptions = {})
   }).format(value);
 }
 
-/**
- * Format a TRY monetary value with ₺ prefix and 2 decimal places by default.
- * Example: 25000 -> "₺25.000,00", -1250.5 -> "-₺1.250,50"
- */
 export function formatCurrencyTR(
   value: number,
   options: { minimumFractionDigits?: number; maximumFractionDigits?: number; showSign?: boolean } = {}
@@ -45,58 +34,32 @@ export function formatCurrencyTR(
   return `₺${absFormatted}`;
 }
 
-/**
- * Format investment/crypto quantities preserving high decimal precision without trailing noise.
- * Example: 0.0025 -> "0,0025", 1250 -> "1.250"
- */
 export function formatQuantityTR(value: number, maxDecimals = 8): string {
   return formatNumberTR(value, { minimumFractionDigits: 0, maximumFractionDigits: maxDecimals });
 }
 
-/**
- * Format a percentage value in tr-TR locale (e.g. 1.25 -> "1,25").
- */
 export function formatPercentTR(value: number, decimals = 2): string {
   return formatNumberTR(value, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }
 
 /**
- * Format raw user input string live in tr-TR format as the user types or pastes.
- * - Inserts "." thousand separators into the integer part.
- * - Uses "," as the decimal separator.
- * - Handles pasted US-format decimals like "25000.50" (single dot followed by 1-2 digits when no comma exists)
- *   as well as Turkish formatted strings like "25.000,50" and "1.250.000".
- * - Preserves trailing comma while user is mid-entry (e.g. "25000," -> "25.000,").
+ * Format live keyboard input in tr-TR format.
+ * IMPORTANT: During normal keyboard typing, "." is ALWAYS treated as a thousand separator
+ * (never as a decimal point) so sequential typing like:
+ *   "2" -> "25" -> "250" -> "2.500" -> ("2.5000") -> "25.000" -> "250.000" -> "1.250.000"
+ * never misinterprets an existing thousand-separator dot as a decimal point.
+ * Decimal entry uses "," (comma).
  */
 export function formatLiveNumericInputTR(raw: string, maxDecimals = 2): string {
   if (!raw) return '';
-  let cleaned = raw.replace(/\s+/g, '').replace(/₺/g, '');
-
-  // If user pasted a US-decimal string like "25000.50" or "0.0025" (no comma, single dot,
-  // and either starts with "0." or fractional part length !== 3 or maxDecimals > 2 with <= maxDecimals)
-  if (!cleaned.includes(',') && cleaned.includes('.')) {
-    const parts = cleaned.split('.');
-    if (parts.length === 2) {
-      const [intPart, fracPart] = parts;
-      const looksLikeDecimal =
-        intPart === '0' ||
-        fracPart.length !== 3 ||
-        (intPart.length > 3 && fracPart.length <= maxDecimals);
-      if (looksLikeDecimal) {
-        cleaned = `${intPart},${fracPart}`;
-      }
-    }
-  }
-
-  // Keep only digits and commas
-  cleaned = cleaned.replace(/[^\d,]/g, '');
+  // Strip everything except digits and commas (dots are thousand separators during typing)
+  const cleaned = raw.replace(/[^\d,]/g, '');
   if (!cleaned) return '';
 
   const firstCommaIdx = cleaned.indexOf(',');
   let intRaw = firstCommaIdx >= 0 ? cleaned.slice(0, firstCommaIdx) : cleaned;
-  let decRaw = firstCommaIdx >= 0 ? cleaned.slice(firstCommaIdx + 1).replace(/,/g, '') : '';
+  const decRaw = firstCommaIdx >= 0 ? cleaned.slice(firstCommaIdx + 1).replace(/,/g, '') : '';
 
-  // Normalize leading zeros in integer part (keep single "0" if needed)
   if (intRaw.length > 1) {
     intRaw = intRaw.replace(/^0+/, '') || '0';
   }
@@ -104,7 +67,6 @@ export function formatLiveNumericInputTR(raw: string, maxDecimals = 2): string {
     intRaw = '0';
   }
 
-  // Insert "." every 3 digits from right
   const intFormatted = intRaw.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
   if (maxDecimals <= 0) {
@@ -120,13 +82,71 @@ export function formatLiveNumericInputTR(raw: string, maxDecimals = 2): string {
 }
 
 /**
+ * Format pasted text in tr-TR format.
+ * Handled separately from live typing so pasted US-decimal values (e.g. "25000.50", "0.00001234")
+ * AND pasted Turkish-formatted values (e.g. "₺25.000,50", "1.250.000") both parse accurately.
+ */
+export function formatPastedNumericInputTR(pasted: string, maxDecimals = 2): string {
+  if (!pasted) return '';
+  let cleaned = pasted.trim().replace(/\s+/g, '').replace(/₺/g, '');
+  if (!cleaned) return '';
+
+  // If no comma is present and there is a single dot, distinguish US decimal vs TR thousands
+  if (!cleaned.includes(',') && cleaned.includes('.')) {
+    const parts = cleaned.split('.');
+    if (parts.length === 2) {
+      const [intPart, fracPart] = parts;
+      const digitsOnlyInt = intPart.replace(/\D/g, '');
+      const digitsOnlyFrac = fracPart.replace(/\D/g, '');
+      const looksLikeUsDecimal =
+        digitsOnlyInt === '0' ||
+        digitsOnlyFrac.length !== 3 ||
+        digitsOnlyInt.length > 3;
+      if (looksLikeUsDecimal) {
+        cleaned = `${digitsOnlyInt},${digitsOnlyFrac}`;
+      }
+    }
+  }
+
+  return formatLiveNumericInputTR(cleaned, maxDecimals);
+}
+
+/**
+ * Compute caret position in a formatted tr-TR string given the count of significant tokens
+ * (digits and comma) that appeared before the caret prior to formatting.
+ */
+export function computeCaretPositionAfterFormat(formatted: string, tokensBeforeCaret: number): number {
+  let tokensSeen = 0;
+  let newPos = 0;
+  for (let i = 0; i < formatted.length; i++) {
+    if (tokensSeen >= tokensBeforeCaret) break;
+    const ch = formatted[i];
+    if ((ch >= '0' && ch <= '9') || ch === ',') {
+      tokensSeen++;
+    }
+    newPos = i + 1;
+  }
+  return newPos;
+}
+
+/**
+ * Count significant tokens (digits and comma) before a given index in an input string.
+ */
+export function countTokensBeforeCaret(raw: string, caretIndex: number): number {
+  let count = 0;
+  const limit = Math.min(Math.max(caretIndex, 0), raw.length);
+  for (let i = 0; i < limit; i++) {
+    const ch = raw[i];
+    if ((ch >= '0' && ch <= '9') || ch === ',') {
+      count++;
+    }
+  }
+  return count;
+}
+
+/**
  * Parse a Turkish-formatted (or plain numeric) string into a finite JavaScript number.
  * Returns null for empty or invalid strings.
- * Examples:
- * - "25.000" -> 25000
- * - "1.250.000" -> 1250000
- * - "25.000,50" -> 25000.5
- * - "0,0025" -> 0.0025
  */
 export function parseTurkishNumber(input: string | number | null | undefined): number | null {
   if (typeof input === 'number') {
@@ -138,10 +158,8 @@ export function parseTurkishNumber(input: string | number | null | undefined): n
 
   let normalized: string;
   if (trimmed.includes(',')) {
-    // Turkish format: dots are thousand separators, comma is decimal separator
     normalized = trimmed.replace(/\./g, '').replace(',', '.');
   } else {
-    // No comma: check if dots are thousand separators (e.g. "25.000" or "1.250.000")
     const dotParts = trimmed.split('.');
     if (dotParts.length > 2 || (dotParts.length === 2 && dotParts[1].length === 3 && dotParts[0] !== '0')) {
       normalized = trimmed.replace(/\./g, '');
@@ -154,9 +172,6 @@ export function parseTurkishNumber(input: string | number | null | undefined): n
   return Number.isFinite(num) ? num : null;
 }
 
-/**
- * Convert a numeric value (e.g. auto-filled live quote) into a Turkish input display string.
- */
 export function numberToTurkishInput(value: number, maxDecimals = 2): string {
   if (!Number.isFinite(value)) return '';
   return formatNumberTR(value, { minimumFractionDigits: 0, maximumFractionDigits: maxDecimals });

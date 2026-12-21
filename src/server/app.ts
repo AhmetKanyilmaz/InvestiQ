@@ -299,6 +299,76 @@ export function createApp(options: ServerAppOptions = {}) {
     res.json({ id: req.userId, username: req.username });
   });
 
+  // Safe inspection and explicit owner claim for legacy pre-auth (user_id = 0) records.
+  // Never deletes legacy rows and never assigns them to arbitrary accounts — only the first
+  // registered server owner (MIN(id)) can explicitly claim legacy rows in a single transaction.
+  const getLegacyCounts = () => {
+    const countTable = (table: string) =>
+      Number((db.prepare(`SELECT COUNT(*) as c FROM ${table} WHERE user_id = 0`).get() as { c: number }).c);
+    const counts = {
+      profiles: countTable('profiles'),
+      assets: countTable('assets'),
+      expenses: countTable('expenses'),
+      incomes: countTable('incomes'),
+      subscriptions: countTable('subscriptions'),
+      budgets: countTable('budgets'),
+      watchlist: countTable('watchlist'),
+    };
+    const total = Object.values(counts).reduce((sum, c) => sum + c, 0);
+    return { counts, total };
+  };
+
+  app.get('/api/auth/legacy-status', requireAuth, (req: AuthedRequest, res) => {
+    const firstUser = db.prepare('SELECT MIN(id) as minId FROM users').get() as { minId: number | null };
+    const isOwner = firstUser.minId !== null && firstUser.minId === req.userId;
+    if (!isOwner) {
+      res.json({ hasLegacyData: false, canClaim: false });
+      return;
+    }
+    const { counts, total } = getLegacyCounts();
+    res.json({ hasLegacyData: total > 0, canClaim: total > 0, counts });
+  });
+
+  app.post('/api/auth/claim-legacy-data', requireAuth, (req: AuthedRequest, res) => {
+    if (req.body?.confirm !== true) {
+      res.status(400).json({ error: 'Explicit confirmation (confirm: true) is required' });
+      return;
+    }
+    const firstUser = db.prepare('SELECT MIN(id) as minId FROM users').get() as { minId: number | null };
+    if (!firstUser.minId || firstUser.minId !== req.userId) {
+      res.status(403).json({ error: 'Only the primary server owner can claim legacy data' });
+      return;
+    }
+
+    const { counts, total } = getLegacyCounts();
+    if (total === 0) {
+      res.json({ claimed: false, message: 'No legacy data found', counts });
+      return;
+    }
+
+    const claimTx = db.transaction((ownerId: number) => {
+      // Avoid duplicate is_main=1 profiles when owner already has a main profile
+      const ownerHasMain = Boolean(
+        db.prepare('SELECT id FROM profiles WHERE user_id = ? AND is_main = 1').get(ownerId)
+      );
+      if (ownerHasMain) {
+        db.prepare('UPDATE profiles SET user_id = ?, is_main = 0 WHERE user_id = 0').run(ownerId);
+      } else {
+        db.prepare('UPDATE profiles SET user_id = ? WHERE user_id = 0').run(ownerId);
+      }
+      db.prepare('UPDATE assets SET user_id = ? WHERE user_id = 0').run(ownerId);
+      db.prepare('UPDATE expenses SET user_id = ? WHERE user_id = 0').run(ownerId);
+      db.prepare('UPDATE incomes SET user_id = ? WHERE user_id = 0').run(ownerId);
+      db.prepare('UPDATE subscriptions SET user_id = ? WHERE user_id = 0').run(ownerId);
+      // Respect UNIQUE(user_id, category) and UNIQUE(user_id, symbol)
+      db.prepare('UPDATE OR IGNORE budgets SET user_id = ? WHERE user_id = 0').run(ownerId);
+      db.prepare('UPDATE OR IGNORE watchlist SET user_id = ? WHERE user_id = 0').run(ownerId);
+    });
+
+    claimTx(req.userId!);
+    res.json({ claimed: true, counts });
+  });
+
   // --- Profiles (Authenticated & User-Isolated) ---
   app.get('/api/profiles', requireAuth, (req: AuthedRequest, res) => {
     const profiles = db

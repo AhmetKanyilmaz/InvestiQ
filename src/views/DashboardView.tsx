@@ -26,6 +26,7 @@ import {
   parseAppDate,
   roundDecimal,
 } from '../utils/financialCalculations';
+import { formatCurrencyTR, formatPercentTR } from '../utils/numberFormat';
 
 interface DashboardViewProps {
   isDarkMode: boolean;
@@ -280,8 +281,8 @@ export const DashboardView = React.memo(function DashboardView({
                   }`}
                 >
                   <strong>{warning.budget.category}</strong> kategorisi için bu ay{' '}
-                  <strong>₺{warning.spent.toLocaleString('tr-TR')}</strong> harcadınız. Limitiniz{' '}
-                  <strong>₺{warning.budget.limit_amount.toLocaleString('tr-TR')}</strong>.
+                  <strong>{formatCurrencyTR(warning.spent)}</strong> harcadınız. Limitiniz{' '}
+                  <strong>{formatCurrencyTR(warning.budget.limit_amount)}</strong>.
                 </p>
               </div>
             </motion.div>
@@ -296,13 +297,13 @@ export const DashboardView = React.memo(function DashboardView({
             <h3 className="text-xs md:text-sm font-medium">Toplam Gelir</h3>
           </div>
           <p className="text-xl md:text-3xl font-bold tracking-tight">
-            ₺{displayTotalIncomes.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}
+            {formatCurrencyTR(displayTotalIncomes)}
           </p>
           <div className="flex flex-col md:flex-row md:items-center gap-1 md:gap-2 mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
             <span className="text-[10px] md:text-sm text-slate-500 dark:text-slate-400">
               Bu ay:{' '}
               <strong className="text-slate-700 dark:text-slate-300">
-                ₺{currentMonthData.gelir.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}
+                {formatCurrencyTR(currentMonthData.gelir)}
               </strong>
             </span>
             <span
@@ -324,13 +325,13 @@ export const DashboardView = React.memo(function DashboardView({
             <h3 className="text-xs md:text-sm font-medium">Toplam Harcama</h3>
           </div>
           <p className="text-xl md:text-3xl font-bold tracking-tight">
-            ₺{displayTotalExpenses.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}
+            {formatCurrencyTR(displayTotalExpenses)}
           </p>
           <div className="flex flex-col md:flex-row md:items-center gap-1 md:gap-2 mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
             <span className="text-[10px] md:text-sm text-slate-500 dark:text-slate-400">
               Bu ay:{' '}
               <strong className="text-slate-700 dark:text-slate-300">
-                ₺{currentMonthData.harcama.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}
+                {formatCurrencyTR(currentMonthData.harcama)}
               </strong>
             </span>
             <span
@@ -352,13 +353,13 @@ export const DashboardView = React.memo(function DashboardView({
             <h3 className="text-xs md:text-sm font-medium">Net Tasarruf</h3>
           </div>
           <p className="text-xl md:text-3xl font-bold tracking-tight">
-            ₺{displayTotalSavings.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}
+            {formatCurrencyTR(displayTotalSavings)}
           </p>
           <div className="flex flex-col md:flex-row md:items-center gap-1 md:gap-2 mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
             <span className="text-[10px] md:text-sm text-slate-500 dark:text-slate-400">
               Bu ay:{' '}
               <strong className="text-slate-700 dark:text-slate-300">
-                ₺{currentMonthData.tasarruf.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}
+                {formatCurrencyTR(currentMonthData.tasarruf)}
               </strong>
             </span>
             <span
@@ -380,13 +381,13 @@ export const DashboardView = React.memo(function DashboardView({
             <h3 className="text-xs md:text-sm font-medium">Hane Portföy</h3>
           </div>
           <p className="text-xl md:text-3xl font-bold tracking-tight">
-            ₺{totalPortfolio.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}
+            {formatCurrencyTR(totalPortfolio)}
           </p>
           <div className="flex flex-col md:flex-row md:items-center gap-1 md:gap-2 mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
             <span className="text-[10px] md:text-sm text-slate-500 dark:text-slate-400">
               Eklenen:{' '}
               <strong className="text-slate-700 dark:text-slate-300">
-                ₺{currentMonthData.yatirim.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}
+                {formatCurrencyTR(currentMonthData.yatirim)}
               </strong>
             </span>
             <span
@@ -493,19 +494,32 @@ export const DashboardView = React.memo(function DashboardView({
                   >
                     <Trash2 size={14} />
                   </button>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="font-bold text-slate-700 dark:text-slate-300 text-sm">{displayName}</span>
-                    {item.isStale && (
+                    {item.status === 'live' && (
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 font-semibold">
+                        Güncel
+                      </span>
+                    )}
+                    {item.status === 'delayed' && (
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300 font-semibold">
+                        Gecikmeli
+                      </span>
+                    )}
+                    {item.status === 'stale' && (
                       <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 font-semibold">
-                        Eski
+                        Eski Veri
+                      </span>
+                    )}
+                    {item.status === 'unavailable' && (
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/40 text-rose-700 dark:text-rose-300 font-semibold">
+                        Erişilemedi
                       </span>
                     )}
                   </div>
                   {hasPrice ? (
                     <>
-                      <span className="text-lg font-bold mt-1">
-                        ₺{item.price!.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </span>
+                      <span className="text-lg font-bold mt-1">{formatCurrencyTR(item.price!)}</span>
                       {item.change !== null && (
                         <div
                           className={`flex items-center gap-1 text-sm font-medium mt-1 ${
@@ -513,7 +527,7 @@ export const DashboardView = React.memo(function DashboardView({
                           }`}
                         >
                           {isPositive ? <ArrowUpRight size={16} /> : <ArrowDownRight size={16} />}
-                          <span>{Math.abs(changeVal).toFixed(2)}%</span>
+                          <span>%{formatPercentTR(Math.abs(changeVal), 2)}</span>
                         </div>
                       )}
                       <span className="text-[10px] text-slate-400 dark:text-slate-500 mt-1.5 truncate" title={item.source}>
@@ -555,7 +569,7 @@ export const DashboardView = React.memo(function DashboardView({
                   <p className="text-xs text-slate-500 dark:text-slate-400">{assetCount} Varlık</p>
                 </div>
               </div>
-              <p className="font-bold">₺{value.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}</p>
+              <p className="font-bold">{formatCurrencyTR(value)}</p>
             </div>
           ))}
         </div>

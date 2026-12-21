@@ -15,9 +15,17 @@ import { format } from 'date-fns';
 import { tr } from 'date-fns/locale';
 import type { Asset, AssetType, MarketQuote, Profile } from '../types';
 import { StockAutocomplete } from '../components/StockAutocomplete';
+import { TurkishNumberInput } from '../components/TurkishNumberInput';
 import { getSectorForSymbol } from '../data/bistSectors';
 import { api } from '../services/apiClient';
 import { evaluatePortfolio, multiplyAmount, parseAppDate, roundDecimal } from '../utils/financialCalculations';
+import {
+  formatCurrencyTR,
+  formatPercentTR,
+  formatQuantityTR,
+  numberToTurkishInput,
+  parseTurkishNumber,
+} from '../utils/numberFormat';
 
 const COMMODITIES = [
   { id: 'USDTRY', name: 'Dolar (USD/TRY)' },
@@ -120,7 +128,7 @@ export const InvestmentsView = React.memo(function InvestmentsView({
         if (!controller.signal.aborted) {
           setLiveQuote(fetchedData);
           if (fetchedData.price !== null) {
-            setPrice((prev) => (prev === '' ? fetchedData.price!.toFixed(2) : prev));
+            setPrice((prev) => (prev === '' ? numberToTurkishInput(fetchedData.price!, 4) : prev));
           }
         }
       } catch (err) {
@@ -142,9 +150,9 @@ export const InvestmentsView = React.memo(function InvestmentsView({
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    const numQty = Number(quantity);
-    const numPrice = Number(price);
-    if (!symbol.trim() || !Number.isFinite(numQty) || numQty <= 0 || !Number.isFinite(numPrice) || numPrice <= 0 || !profileId) {
+    const numQty = parseTurkishNumber(quantity);
+    const numPrice = parseTurkishNumber(price);
+    if (!symbol.trim() || numQty === null || numQty <= 0 || numPrice === null || numPrice <= 0 || !profileId) {
       return;
     }
 
@@ -318,10 +326,10 @@ export const InvestmentsView = React.memo(function InvestmentsView({
           <div>
             <h3 className="text-xs md:text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">Toplam Portföy Değeri</h3>
             <p className="text-2xl md:text-4xl font-bold tracking-tight">
-              ₺{totalPortfolioValue.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}
+              {formatCurrencyTR(totalPortfolioValue)}
             </p>
             <p className="text-[10px] md:text-sm text-slate-500 dark:text-slate-400 mt-1">
-              Toplam Yatırım: ₺{totalCostAllTime.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}
+              Toplam Yatırım: {formatCurrencyTR(totalCostAllTime)}
             </p>
           </div>
 
@@ -341,16 +349,15 @@ export const InvestmentsView = React.memo(function InvestmentsView({
                       <div>
                         <p className="text-xs md:text-sm font-bold text-slate-900 dark:text-white">{asset.symbol}</p>
                         <p className="text-[10px] md:text-xs text-slate-500 dark:text-slate-400">
-                          {asset.quantity.toLocaleString('tr-TR')} Adet • Yatırım: ₺
-                          {asset.totalCost.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}
+                          {formatQuantityTR(asset.quantity)} Adet • Yatırım: {formatCurrencyTR(asset.totalCost)}
                         </p>
                       </div>
                     </div>
                     <div className="text-right">
                       <p className="text-xs md:text-sm font-bold text-slate-900 dark:text-white">
-                        ₺{asset.totalValue.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}
+                        {formatCurrencyTR(asset.totalValue)}
                       </p>
-                      <p className="text-[10px] md:text-xs text-slate-500 dark:text-slate-400">%{weight.toFixed(1)}</p>
+                      <p className="text-[10px] md:text-xs text-slate-500 dark:text-slate-400">%{formatPercentTR(weight, 1)}</p>
                     </div>
                   </div>
                 );
@@ -369,7 +376,7 @@ export const InvestmentsView = React.memo(function InvestmentsView({
             <h3 className="text-xs md:text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">Toplam Kâr/Zarar</h3>
             <div className="flex items-end gap-2 md:gap-3">
               <p className={`text-2xl md:text-4xl font-bold tracking-tight ${isPositiveProfit ? 'text-emerald-600' : 'text-rose-500'}`}>
-                {isPositiveProfit ? '+' : ''}₺{displayProfit.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}
+                {formatCurrencyTR(displayProfit, { showSign: true })}
               </p>
               <span
                 className={`text-xs md:text-sm font-medium flex items-center px-1.5 py-0.5 md:px-2 md:py-1 rounded-md mb-1 ${
@@ -379,7 +386,7 @@ export const InvestmentsView = React.memo(function InvestmentsView({
                 }`}
               >
                 {isPositiveProfit ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
-                {Math.abs(displayProfitPercent).toFixed(2)}%
+                %{formatPercentTR(Math.abs(displayProfitPercent), 2)}
               </span>
             </div>
           </div>
@@ -584,8 +591,12 @@ export const InvestmentsView = React.memo(function InvestmentsView({
               {liveQuote && !isFetchingPrice && (type === 'STOCK' || type === 'FX_GOLD' || type === 'CRYPTO') && (
                 liveQuote.price !== null ? (
                   <p className="text-xs text-emerald-600 mt-1 font-medium">
-                    {liveQuote.isDelayed ? 'Gecikmeli Fiyat' : 'Güncel Fiyat'}: ₺
-                    {liveQuote.price.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}
+                    {liveQuote.status === 'stale'
+                      ? 'Eski Fiyat'
+                      : liveQuote.isDelayed
+                      ? 'Gecikmeli Fiyat'
+                      : 'Güncel Fiyat'}
+                    : {formatCurrencyTR(liveQuote.price, { minimumFractionDigits: 2, maximumFractionDigits: 4 })}
                     <span className="text-[10px] text-slate-400 ml-1">
                       ({liveQuote.source}
                       {liveQuote.isStale ? ' • Eski Veri' : ''})
@@ -631,36 +642,37 @@ export const InvestmentsView = React.memo(function InvestmentsView({
 
             <div>
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Adet / Lot</label>
-              <input
-                type="number"
-                step="any"
-                min="0"
-                placeholder="Örn: 100"
+              <TurkishNumberInput
+                maxDecimals={8}
+                placeholder={type === 'CRYPTO' ? 'Örn: 0,025' : 'Örn: 100'}
                 value={quantity}
-                onChange={(e) => setQuantity(e.target.value)}
+                onChange={setQuantity}
                 className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
               />
             </div>
 
             <div>
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Birim Maliyet (₺)</label>
-              <input
-                type="number"
-                step="any"
-                min="0"
-                placeholder="Örn: 250.50"
+              <TurkishNumberInput
+                maxDecimals={4}
+                placeholder="Örn: 25.000,50"
                 value={price}
-                onChange={(e) => setPrice(e.target.value)}
+                onChange={setPrice}
                 className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
               />
-              {quantity && price && (
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">
-                  Toplam Tutar:{' '}
-                  <span className="text-slate-700 dark:text-slate-300 font-bold">
-                    ₺{multiplyAmount(Number(quantity), Number(price), 2).toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
-                  </span>
-                </p>
-              )}
+              {(() => {
+                const q = parseTurkishNumber(quantity);
+                const p = parseTurkishNumber(price);
+                if (q === null || p === null || q <= 0 || p <= 0) return null;
+                return (
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">
+                    Toplam Tutar:{' '}
+                    <span className="text-slate-700 dark:text-slate-300 font-bold">
+                      {formatCurrencyTR(multiplyAmount(q, p, 2))}
+                    </span>
+                  </p>
+                );
+              })()}
             </div>
 
             {type === 'IPO' && (

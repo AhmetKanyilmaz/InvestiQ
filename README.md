@@ -1,7 +1,9 @@
 # 📱 InvestiQ — Akıllı Yatırım ve Kişisel Finans Takipçisi
 
-[![Android APK İndir](https://img.shields.io/badge/Android-APK%20%C4%B0ndir-brightgreen?style=for-the-badge&logo=android&logoColor=white)](https://github.com/AhmetKanyilmaz/InvestiQ/releases/latest)
+[![Android APK İndir (v1.1.0)](https://img.shields.io/badge/Android-APK%20%C4%B0ndir%20(v1.1.0)-brightgreen?style=for-the-badge&logo=android&logoColor=white)](https://github.com/AhmetKanyilmaz/InvestiQ/releases)
 [![GitHub Releases](https://img.shields.io/badge/T%C3%BCm-S%C3%BCr%C3%BCmler-blue?style=for-the-badge&logo=github)](https://github.com/AhmetKanyilmaz/InvestiQ/releases)
+
+> **Android Kurulum Notu (`v1.1.0`):** En güncel APK sürümü [GitHub Releases](https://github.com/AhmetKanyilmaz/InvestiQ/releases) sayfasında yayınlanmaktadır (`InvestiQ-v1.1.0-debug.apk`, `15,86 MB` / `16.629.106 byte`, SHA-256: `8280c828b0964c6127167e9992b4e51aeaf13714b65877b6442f73c747645124`). Bu derleme **Debug APK (ön izleme/test)** sürümüdür; cihazınızda `v1.0.0` release anahtarıyla imzalı APK kuruluysa verilerinizi koruyarak üzerine yükseltme yapabilmek için aynı release anahtarıyla imzalanmış sürümü bekleyin.
 
 InvestiQ, bireysel yatırımlarınızı, gelir-gider akışınızı, aboneliklerinizi, kategori bazlı bütçelerinizi ve hane halkı portföylerinizi tek bir yerden takip etmeniz için **React, TypeScript, Vite, TailwindCSS, Capacitor ve SQLite** altyapısıyla geliştirilmiş yerel öncelikli (local-first) bir kişisel finans uygulamasıdır.
 
@@ -10,6 +12,7 @@ InvestiQ, bireysel yatırımlarınızı, gelir-gider akışınızı, abonelikler
 ## Doğrulanmış Özellikler
 
 - **📊 Finansal Kontrol Paneli (`DashboardView`)**: Dönem bazlı (Son 3/6 ay, 1/3/5 yıl, yıl/ay seçimi) gelir, harcama, net tasarruf, 6 aylık nakit akışı grafiği, bütçe uyarıları ve profil bazlı portföy dağılımı.
+- **🇹🇷 Türkçe (`tr-TR`) Para ve Sayı Biçimlendirme**: Tüm parasal alanlarda canlı binlik ayırıcı (`.`), ondalık virgül (`,`), `₺25.000,00` gösterimi, Android sayısal klavye (`inputMode="decimal"`) uyumu ve kripto/hisse adetlerinde 8 ondalık basamağa kadar hassasiyet (veritabanında sayısal tip olarak saklanır).
 - **📈 Yatırım ve Portföy Takibi (`InvestmentsView`)**: BIST hisse senetleri, kripto paralar, altın ve değerli metaller, döviz kurları, yatırım fonları ve halka arz (tavan günü projeksiyonu) takibi; kategori, sektör ve hisse dağılım grafikleri; fiyat kaynağı ve güncellik bilgisi.
 - **💰 Gelir ve Gider Yönetimi (`IncomesView`, `ExpensesView`)**: Kategorize gelir/gider kaydı, harcama eklerken fırsat maliyeti analizi (sunucu modunda), aylık bütçe limitleri ve aboneliklerin aylık otomatik işlenmesi.
 - **🏠 Hane Halkı Profil Yönetimi (`ProfilesView`)**: Ana portföye ek olarak farklı hane bireyleri için ayrı portföy profilleri oluşturma.
@@ -25,10 +28,10 @@ InvestiQ yalnızca ücretsiz ve halka açık veri uç noktalarını kullanır; e
 |---|---|---|---|
 | **BIST Hisse & Endeks (`*.IS`)** | Yahoo Finance (`v8/finance/chart`) | `query2.finance.yahoo.com` | **Gecikmeli veri (~15 dk)**; gerçek zamanlı değildir. Mobilde Capacitor native HTTP, webde sunucu proxy üzerinden çekilir. |
 | **Kripto (`BTCTRY`, `ETHTRY` vb.)** | Binance Spot API (`/api/v3/ticker/24hr`) | — | Canlı piyasa fiyatı ve 24 saatlik değişim. |
-| **USD/TRY** | Binance (`USDTTRY`) | Yahoo Finance (`USDTRY=X`) | Birincil kaynak USDT/TRY paritesidir; resmi TCMB kuru değildir. |
+| **USD/TRY** | Yahoo Finance (`USDTRY=X`) | Frankfurter (ECB Günlük) → Binance (`USDTTRY Yaklaşık`) | Birincil kaynak gecikmeli USD/TRY paritesidir. Binance `USDTTRY` yalnızca yedek olarak kullanılır ve açıkça **"Yaklaşık"** olarak etiketlenir. |
 | **EUR/TRY, GBP/TRY** | Yahoo Finance (`EURTRY=X`, `GBPTRY=X`) | Frankfurter (ECB günlük kur) | Gecikmeli veya günlük referans kur. |
 | **Altın, Gümüş, Platin, Paladyum (Gram)** | Gold API (`XAU`, `XAG`, `XPT`, `XPD`) | USD/TRY × Ons / `31.1034768` | Gecikmeli spot ons fiyatından gram TL hesaplanır. |
-| **Bakır (Gram)** | Yahoo Finance (`HG=F` COMEX) | USD/TRY × lb / `453.59237` | Gold API `XCU` desteklemediği için (HTTP 404) gecikmeli vadeli kontrat fiyatı kullanılır. |
+| **Bakır (Gram)** | Yahoo Finance (`HG=F` COMEX) | USD/TRY × lb / `453.59237` | Gold API `XCU` desteklemediği için (HTTP 404) COMEX vadeli `USD/lb` fiyatı `g/TL`'ye çevrilir (gecikmeli). |
 
 - Bir sağlayıcıya erişilemezse son bilinen önbellek fiyatı açıkça **"Eski Veri"** etiketiyle gösterilir.
 - Önbellekte veri yoksa kullanıcıya açık hata/erişilemedi durumu gösterilir; eksik fiyatlar sıfır olarak değerlendirilmez (portföy toplamında maliyet bazlı değerleme yapılır ve uyarı gösterilir).

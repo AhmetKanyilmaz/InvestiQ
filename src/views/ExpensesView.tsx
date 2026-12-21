@@ -16,6 +16,8 @@ import { tr } from 'date-fns/locale';
 import type { Budget, Expense, OpportunityCost, Subscription } from '../types';
 import { api } from '../services/apiClient';
 import { evaluateBudgetStatus, getNextBillingDate, parseAppDate } from '../utils/financialCalculations';
+import { TurkishNumberInput } from '../components/TurkishNumberInput';
+import { formatCurrencyTR, formatPercentTR, parseTurkishNumber } from '../utils/numberFormat';
 
 const POPULAR_SUBSCRIPTIONS = [
   { name: 'Netflix', color: 'bg-red-600', icon: MonitorPlay },
@@ -65,8 +67,8 @@ export const ExpensesView = React.memo(function ExpensesView({
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    const numAmount = Number(amount);
-    if (!Number.isFinite(numAmount) || numAmount <= 0) return;
+    const numAmount = parseTurkishNumber(amount);
+    if (numAmount === null || numAmount <= 0) return;
 
     if (subTab === 'subscriptions') {
       await api.addSubscription({
@@ -211,14 +213,14 @@ export const ExpensesView = React.memo(function ExpensesView({
             <p className="text-amber-700 dark:text-amber-400 mt-1">
               {lastOppCost.lots > 0 ? (
                 <>
-                  Bu harcama yerine <strong>{lastOppCost.stock}</strong> hissesi alsaydınız, güncel fiyatıyla (₺
-                  {lastOppCost.price.toFixed(2)}) yaklaşık <strong>{lastOppCost.lots} lot</strong> alabilirdiniz!
+                  Bu harcama yerine <strong>{lastOppCost.stock}</strong> hissesi alsaydınız, güncel fiyatıyla (
+                  {formatCurrencyTR(lastOppCost.price)}) yaklaşık <strong>{lastOppCost.lots} lot</strong> alabilirdiniz!
                 </>
               ) : (
                 <>
-                  Bu tutarı harcamak yerine <strong>₺{lastOppCost.needed?.toFixed(2)}</strong> daha biriktirseydiniz,
-                  güncel fiyatıyla (₺{lastOppCost.price.toFixed(2)}) <strong>1 lot {lastOppCost.stock}</strong> hissesi
-                  alabilirdiniz!
+                  Bu tutarı harcamak yerine <strong>{formatCurrencyTR(lastOppCost.needed ?? 0)}</strong> daha
+                  biriktirseydiniz, güncel fiyatıyla ({formatCurrencyTR(lastOppCost.price)}){' '}
+                  <strong>1 lot {lastOppCost.stock}</strong> hissesi alabilirdiniz!
                 </>
               )}
             </p>
@@ -258,14 +260,12 @@ export const ExpensesView = React.memo(function ExpensesView({
       >
         <div className="md:col-span-3">
           <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Tutar (₺)</label>
-          <input
+          <TurkishNumberInput
             ref={amountInputRef}
-            type="number"
-            step="0.01"
-            min="0.01"
-            placeholder="Örn: 500"
+            maxDecimals={2}
+            placeholder="Örn: 1.500,00"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={setAmount}
             className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
           />
         </div>
@@ -355,9 +355,7 @@ export const ExpensesView = React.memo(function ExpensesView({
                     </td>
                     <td className="p-4 font-medium text-slate-600 dark:text-slate-400">{expense.category}</td>
                     <td className="p-4 font-medium">{expense.description}</td>
-                    <td className="p-4 font-bold text-rose-500">
-                      ₺{expense.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </td>
+                    <td className="p-4 font-bold text-rose-500">{formatCurrencyTR(expense.amount)}</td>
                     <td className="p-4 text-right">
                       <button
                         onClick={() => handleDeleteExpense(expense.id)}
@@ -399,9 +397,7 @@ export const ExpensesView = React.memo(function ExpensesView({
                       <td className="p-4 text-slate-500 dark:text-slate-400">
                         {format(nextDate, 'dd MMMM yyyy', { locale: tr })}
                       </td>
-                      <td className="p-4 font-bold text-rose-500">
-                        ₺{sub.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </td>
+                      <td className="p-4 font-bold text-rose-500">{formatCurrencyTR(sub.amount)}</td>
                       <td className="p-4 text-right">
                         <button
                           onClick={() => handleDeleteSubscription(sub.id)}
@@ -440,9 +436,9 @@ export const ExpensesView = React.memo(function ExpensesView({
                     </button>
                     <h4 className="font-bold text-slate-800 dark:text-slate-200 mb-2">{budget.category}</h4>
                     <div className="flex justify-between text-sm mb-1">
-                      <span className="text-slate-500 dark:text-slate-400">Harcanan: ₺{spent.toFixed(2)}</span>
+                      <span className="text-slate-500 dark:text-slate-400">Harcanan: {formatCurrencyTR(spent)}</span>
                       <span className="font-medium text-slate-700 dark:text-slate-300">
-                        Limit: ₺{budget.limit_amount.toFixed(2)}
+                        Limit: {formatCurrencyTR(budget.limit_amount)}
                       </span>
                     </div>
                     <div className="w-full bg-slate-200 dark:bg-slate-800 rounded-full h-2.5 mb-2">
@@ -459,7 +455,7 @@ export const ExpensesView = React.memo(function ExpensesView({
                           isExceeded ? 'text-rose-500' : isNearLimit ? 'text-amber-500' : 'text-emerald-500'
                         }`}
                       >
-                        %{progressPercent.toFixed(1)} • Kalan: ₺{remaining.toFixed(2)}
+                        %{formatPercentTR(progressPercent, 1)} • Kalan: {formatCurrencyTR(remaining)}
                       </span>
                       {isNearLimit && (
                         <span className="text-xs text-amber-600 dark:text-amber-400 flex items-center gap-1">

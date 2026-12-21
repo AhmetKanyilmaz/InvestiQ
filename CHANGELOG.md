@@ -2,9 +2,12 @@
 
 All notable changes to InvestiQ are documented in this file.
 
-## [Unreleased] — `feature/performance-reliability-improvements`
+## [1.1.0] — `feature/performance-reliability-improvements`
 
 ### Added
+- Standardized Turkish (`tr-TR`) currency and number formatting (`src/utils/numberFormat.ts`, `src/components/TurkishNumberInput.tsx`) with live thousand separators (`.`), comma decimals (`,`), caret preservation, Android `inputMode="decimal"` keyboard support, and up to 8 decimal places for crypto/investment quantities (stored as numeric values in SQLite/DB).
+- Explicit quote status badges (`Güncel`, `Gecikmeli`, `Eski Veri`, `Erişilemedi`) across Watchlist and Portfolio views.
+- Android `network_security_config.xml` enforcing HTTPS globally while permitting local emulator/loopback (`10.0.2.2`, `localhost`, `127.0.0.1`) HTTP via `CapacitorHttp`.
 - Centralized, type-safe market data layer (`src/services/marketData.ts`, `src/server/marketProvider.ts`) with timeout, bounded retry with exponential backoff, rate-limit cooldown, in-flight request deduplication, TTL + persistent stale-price caching, `AbortSignal` cancellation, and runtime response schema validation.
 - Capacitor native HTTP transport (`CapacitorHttp`) for Android/iOS to fetch Yahoo Finance BIST/FX/commodity quotes without WebView CORS failures.
 - Cryptocurrency (`CRYPTO`) and additional FX (`EURTRY`, `GBPTRY`) support; replaced broken Gold API `XCU` (404) with Yahoo Finance COMEX `HG=F` for `BAKIR_GRAM`.

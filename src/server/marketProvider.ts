@@ -138,6 +138,12 @@ async function fetchYahooDirect(yahooSymbol: string, outputSymbol: string): Prom
 async function resolveServerQuote(symbol: string): Promise<MarketQuote> {
   try {
     if (symbol === 'USDTRY') {
+      // 1. Primary: Official FX pair USDTRY=X via Yahoo Finance
+      const yf = await fetchYahooDirect('USDTRY=X', 'USDTRY');
+      if (yf) {
+        return { ...yf, source: 'Yahoo Finance (USD/TRY Gecikmeli)' };
+      }
+      // 2. Fallback proxy: Binance USDT/TRY explicitly labeled as approximate
       try {
         const res = await fetchJsonWithRetry('binance', 'https://api.binance.com/api/v3/ticker/24hr?symbol=USDTTRY');
         if (res.status === 200) {
@@ -148,7 +154,7 @@ async function resolveServerQuote(symbol: string): Promise<MarketQuote> {
               price: parsed.price,
               change: parsed.change,
               currency: 'TRY',
-              source: 'Binance (USDT/TRY)',
+              source: 'Binance (USDT/TRY Yaklaşık)',
               updatedAt: new Date().toISOString(),
               isDelayed: false,
               isStale: false,
@@ -159,8 +165,7 @@ async function resolveServerQuote(symbol: string): Promise<MarketQuote> {
       } catch {
         // fallback below
       }
-      const yf = await fetchYahooDirect('USDTRY=X', 'USDTRY');
-      return yf ?? staleOrUnavailable('USDTRY', 'USD/TRY verisi alınamadı');
+      return staleOrUnavailable('USDTRY', 'USD/TRY verisi alınamadı');
     }
 
     if (FX_YAHOO_MAP[symbol]) {
@@ -180,12 +185,13 @@ async function resolveServerQuote(symbol: string): Promise<MarketQuote> {
       if (metalRes.status === 200) {
         const parsed = parseGoldApiResponse(metalRes.data);
         if (parsed) {
+          const fxSuffix = usdTry.source.includes('Yaklaşık') ? 'USDT/TRY Yaklaşık' : 'USD/TRY';
           return {
             symbol,
             price: (parsed.priceUsd * usdTry.price) / TROY_OUNCE_TO_GRAMS,
             change: usdTry.change,
             currency: 'TRY',
-            source: 'Gold API + Binance',
+            source: `Gold API + ${fxSuffix}`,
             updatedAt: parsed.updatedAt ?? new Date().toISOString(),
             isDelayed: true,
             isStale: usdTry.isStale,
@@ -209,11 +215,11 @@ async function resolveServerQuote(symbol: string): Promise<MarketQuote> {
         price: (copper.price * usdTry.price) / POUND_TO_GRAMS,
         change: copper.change,
         currency: 'TRY',
-        source: 'Yahoo Finance (COMEX Gecikmeli)',
+        source: 'Yahoo Finance (COMEX USD/lb → g/TL Gecikmeli)',
         updatedAt: copper.updatedAt,
         isDelayed: true,
-        isStale: usdTry.isStale,
-        status: usdTry.isStale ? 'stale' : 'delayed',
+        isStale: usdTry.isStale || copper.isStale,
+        status: usdTry.isStale || copper.isStale ? 'stale' : 'delayed',
       };
     }
 

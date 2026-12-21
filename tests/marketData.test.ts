@@ -35,10 +35,10 @@ describe('MarketDataService', () => {
     expect(usd.status).toBe('live');
     expect(usd.price).toBeCloseTo(40, 2);
     expect(usd.change).toBeCloseTo(1.25, 2);
-    expect(usd.source).toContain('Binance');
+    expect(usd.source).toBe('Binance (USDT/TRY Yaklaşık)');
 
     expect(gold.price).toBeCloseTo(4000, 1); // (3110.34768 * 40) / 31.1034768 = 4000
-    expect(gold.source).toBe('Gold API + Binance');
+    expect(gold.source).toBe('Gold API + USDT/TRY Yaklaşık');
     expect(binanceCalls).toBe(1);
     expect(goldCalls).toBe(1);
   });

@@ -5,6 +5,8 @@ import { tr } from 'date-fns/locale';
 import type { Income } from '../types';
 import { api } from '../services/apiClient';
 import { parseAppDate } from '../utils/financialCalculations';
+import { TurkishNumberInput } from '../components/TurkishNumberInput';
+import { formatCurrencyTR, parseTurkishNumber } from '../utils/numberFormat';
 
 const INCOME_CATEGORIES = [
   'Maaş',
@@ -27,8 +29,8 @@ export const IncomesView = React.memo(function IncomesView({ incomes, onRefresh 
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    const numAmount = Number(amount);
-    if (!Number.isFinite(numAmount) || numAmount <= 0) return;
+    const numAmount = parseTurkishNumber(amount);
+    if (numAmount === null || numAmount <= 0) return;
 
     await api.addIncome({
       amount: numAmount,
@@ -59,13 +61,11 @@ export const IncomesView = React.memo(function IncomesView({ incomes, onRefresh 
       >
         <div>
           <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Tutar (₺)</label>
-          <input
-            type="number"
-            step="0.01"
-            min="0.01"
-            placeholder="Örn: 50000"
+          <TurkishNumberInput
+            maxDecimals={2}
+            placeholder="Örn: 50.000,00"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={setAmount}
             className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
           />
         </div>
@@ -126,9 +126,7 @@ export const IncomesView = React.memo(function IncomesView({ incomes, onRefresh 
                   </td>
                   <td className="p-4 font-medium text-slate-600 dark:text-slate-400">{income.category || 'Maaş'}</td>
                   <td className="p-4 font-medium">{income.description}</td>
-                  <td className="p-4 font-bold text-emerald-600">
-                    ₺{income.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </td>
+                  <td className="p-4 font-bold text-emerald-600">{formatCurrencyTR(income.amount)}</td>
                   <td className="p-4 text-right">
                     <button
                       onClick={() => handleDelete(income.id)}

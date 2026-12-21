@@ -520,7 +520,44 @@ export class MarketDataService {
   }
 
   private async fetchUsdTry(signal?: AbortSignal): Promise<MarketQuote> {
-    // Primary: Binance USDTTRY (CORS-friendly, 24h change included)
+    // 1. Primary: Official FX pair USDTRY=X via Yahoo Finance (native or server proxy)
+    const yahooFx = await this.fetchYahooOrServer('USDTRY=X', 'USDTRY', signal);
+    if (yahooFx) {
+      return {
+        ...yahooFx,
+        source: 'Yahoo Finance (USD/TRY Gecikmeli)',
+      };
+    }
+
+    // 2. Secondary: Frankfurter ECB daily reference FX rate
+    try {
+      const ffRes = await this.fetchWithRetry(
+        'frankfurter',
+        'https://api.frankfurter.app/latest?from=USD&to=TRY',
+        signal
+      );
+      if (ffRes.status === 200 && ffRes.data && typeof ffRes.data === 'object') {
+        const rates = (ffRes.data as Record<string, unknown>).rates as Record<string, unknown> | undefined;
+        const rate = Number(rates?.TRY);
+        if (Number.isFinite(rate) && rate > 0) {
+          return {
+            symbol: 'USDTRY',
+            price: rate,
+            change: null,
+            currency: 'TRY',
+            source: 'Frankfurter (ECB Günlük Kur)',
+            updatedAt: new Date().toISOString(),
+            isDelayed: true,
+            isStale: false,
+            status: 'delayed',
+          };
+        }
+      }
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') throw err;
+    }
+
+    // 3. Fallback proxy: Binance USDT/TRY — explicitly labeled as approximate (not official USD/TRY FX)
     try {
       const res = await this.fetchWithRetry(
         'binance',
@@ -535,7 +572,7 @@ export class MarketDataService {
             price: parsed.price,
             change: parsed.change,
             currency: 'TRY',
-            source: 'Binance (USDT/TRY)',
+            source: 'Binance (USDT/TRY Yaklaşık)',
             updatedAt: new Date().toISOString(),
             isDelayed: false,
             isStale: false,
@@ -546,10 +583,6 @@ export class MarketDataService {
     } catch (err) {
       if ((err as Error)?.name === 'AbortError') throw err;
     }
-
-    // Fallback: Yahoo Finance USDTRY=X (native or server proxy)
-    const fallback = await this.fetchYahooOrServer('USDTRY=X', 'USDTRY', signal);
-    if (fallback) return fallback;
 
     return this.buildStaleOrUnavailable('USDTRY', 'USD/TRY verisi alınamadı');
   }
@@ -610,12 +643,13 @@ export class MarketDataService {
       const parsed = parseGoldApiResponse(metalRes.data);
       if (parsed) {
         const gramTry = (parsed.priceUsd * usdTryQuote.price) / TROY_OUNCE_TO_GRAMS;
+        const fxSuffix = usdTryQuote.source.includes('Yaklaşık') ? 'USDT/TRY Yaklaşık' : 'USD/TRY';
         return {
           symbol,
           price: gramTry,
           change: usdTryQuote.change,
           currency: 'TRY',
-          source: 'Gold API + Binance',
+          source: `Gold API + ${fxSuffix}`,
           updatedAt: parsed.updatedAt ?? new Date().toISOString(),
           isDelayed: true,
           isStale: usdTryQuote.isStale,
@@ -644,7 +678,7 @@ export class MarketDataService {
       price: gramTry,
       change: copperQuote.change,
       currency: 'TRY',
-      source: 'Yahoo Finance (COMEX Gecikmeli)',
+      source: 'Yahoo Finance (COMEX USD/lb → g/TL Gecikmeli)',
       updatedAt: copperQuote.updatedAt,
       isDelayed: true,
       isStale: usdTryQuote.isStale || copperQuote.isStale,

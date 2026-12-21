@@ -1,96 +1,93 @@
-InvestiQ - Akıllı Yatırım Takipçiniz
-# 📱 InvestiQ
+# 📱 InvestiQ — Akıllı Yatırım ve Kişisel Finans Takipçisi
+
 [![Android APK İndir](https://img.shields.io/badge/Android-APK%20%C4%B0ndir-brightgreen?style=for-the-badge&logo=android&logoColor=white)](https://github.com/AhmetKanyilmaz/InvestiQ/releases/latest)
 [![GitHub Releases](https://img.shields.io/badge/T%C3%BCm-S%C3%BCr%C3%BCmler-blue?style=for-the-badge&logo=github)](https://github.com/AhmetKanyilmaz/InvestiQ/releases)
 
-InvestiQ, modern finansal varlık ve harcama yönetimi süreçlerini kolaylaştırmak için Ionic, Capacitor ve SQLite altyapısıyla geliştirilmiş, lokal öncelikli (local-first) ve yüksek performanslı bir mobil uygulamadır.
-InvestiQ, finansal varlıklarınızı kolayca yönetmenizi ve takip etmenizi sağlayan kapsamlı bir mobil uygulamadır. Gelirlerinizi, giderlerinizi, yatırımlarınızı ve bütçelerinizi tek bir yerden takip ederek finansal hedeflerinize ulaşmanıza yardımcı olur.
-Özellikler
-InvestiQ, finansal sağlığınızı kontrol altında tutmanız için bir dizi güçlü özellik sunar:
+InvestiQ, bireysel yatırımlarınızı, gelir-gider akışınızı, aboneliklerinizi, kategori bazlı bütçelerinizi ve hane halkı portföylerinizi tek bir yerden takip etmeniz için **React, TypeScript, Vite, TailwindCSS, Capacitor ve SQLite** altyapısıyla geliştirilmiş yerel öncelikli (local-first) bir kişisel finans uygulamasıdır.
 
-📊 Finansal Kontrol Paneli
-Tüm finansal verilerinizi tek bir kontrol panelinde görüntüleyin. Aylık nakit akışınızı ve yatırım dağılımınızı anlık olarak takip edin.
-<img width="2730" height="1536" alt="finansal-ozet" src="https://github.com/user-attachments/assets/a704c4aa-ba07-4824-9706-076b8948bffa" />
+---
 
-💰 Gelir ve Gider Yönetimi
-Günlük, haftalık veya aylık gelir ve giderlerinizi kategorize ederek kaydedin. Harcama alışkanlıklarınızı analiz edin.
-<img width="2730" height="1536" alt="gelir-gider" src="https://github.com/user-attachments/assets/455d11a6-d632-4a57-8150-67841dc87fb4" />
+## Doğrulanmış Özellikler
 
-📈 Yatırım Takibi
-Sahip olduğunuz tüm yatırım varlıklarını (hisse senetleri, emtialar vb.) kolayca ekleyin. Portföy değerinizi ve kâr/zarar durumunuzu anlık olarak izleyin.
-<img width="2730" height="1536" alt="yatirim-takip" src="https://github.com/user-attachments/assets/23956604-92d0-446c-b668-1b99333a4812" />
-<img width="2730" height="1536" alt="yatirim-takip2" src="https://github.com/user-attachments/assets/108c2e9d-9601-4946-bfba-1edf45e4c987" />
+- **📊 Finansal Kontrol Paneli (`DashboardView`)**: Dönem bazlı (Son 3/6 ay, 1/3/5 yıl, yıl/ay seçimi) gelir, harcama, net tasarruf, 6 aylık nakit akışı grafiği, bütçe uyarıları ve profil bazlı portföy dağılımı.
+- **📈 Yatırım ve Portföy Takibi (`InvestmentsView`)**: BIST hisse senetleri, kripto paralar, altın ve değerli metaller, döviz kurları, yatırım fonları ve halka arz (tavan günü projeksiyonu) takibi; kategori, sektör ve hisse dağılım grafikleri; fiyat kaynağı ve güncellik bilgisi.
+- **💰 Gelir ve Gider Yönetimi (`IncomesView`, `ExpensesView`)**: Kategorize gelir/gider kaydı, harcama eklerken fırsat maliyeti analizi (sunucu modunda), aylık bütçe limitleri ve aboneliklerin aylık otomatik işlenmesi.
+- **🏠 Hane Halkı Profil Yönetimi (`ProfilesView`)**: Ana portföye ek olarak farklı hane bireyleri için ayrı portföy profilleri oluşturma.
+- **🔍 Piyasa Takip Listesi**: BIST 100 ve seçilen hisse/emtia/kripto sembolleri için kaynak ve son güncelleme zamanı etiketli izleme listesi.
 
-📺 Abonelik ve Bütçe Yönetimi
-Tüm aboneliklerinizi (Netflix, Spotify vb.) tek bir yerden yönetin ve ödeme tarihlerini kaçırmayın. Finansal hedeflerinize ulaşmak için bütçeler oluşturun.
-<img width="2730" height="1536" alt="abonelik" src="https://github.com/user-attachments/assets/87f3326a-4cd8-4a07-9464-de668a05be09" />
+---
 
-🏠 Hane Halkı Yönetimi
-Birden fazla profil oluşturarak hane halkı bütçenizi veya farklı pörtföyleri ayrı ayrı yönetin.
-<img width="2730" height="1536" alt="yönetim" src="https://github.com/user-attachments/assets/98fbd35a-df29-4043-a9e1-3453a9704fa8" />
+## Finansal Veri Sağlayıcıları ve Sınırlamalar
 
-🔍 Piyasa Takip Listesi
-İlgilendiğiniz hisse senetlerini ve yatırım araçlarını izleme listenize ekleyin. BIST 100 ve diğer piyasa hareketlerini yakından takip edin.
-<img width="2730" height="1536" alt="borsa" src="https://github.com/user-attachments/assets/9612bc28-219b-4157-8364-f3991d8911af" />
+InvestiQ yalnızca ücretsiz ve halka açık veri uç noktalarını kullanır; erişim kısıtlamalarını aşmaya çalışmaz ve veri alınamadığında sahte fiyat üretmez.
 
-Kurulum
+| Varlık Sınıfı | Birincil Sağlayıcı | Yedek / Dönüşüm | Veri Gecikmesi ve Sınırlamalar |
+|---|---|---|---|
+| **BIST Hisse & Endeks (`*.IS`)** | Yahoo Finance (`v8/finance/chart`) | `query2.finance.yahoo.com` | **Gecikmeli veri (~15 dk)**; gerçek zamanlı değildir. Mobilde Capacitor native HTTP, webde sunucu proxy üzerinden çekilir. |
+| **Kripto (`BTCTRY`, `ETHTRY` vb.)** | Binance Spot API (`/api/v3/ticker/24hr`) | — | Canlı piyasa fiyatı ve 24 saatlik değişim. |
+| **USD/TRY** | Binance (`USDTTRY`) | Yahoo Finance (`USDTRY=X`) | Birincil kaynak USDT/TRY paritesidir; resmi TCMB kuru değildir. |
+| **EUR/TRY, GBP/TRY** | Yahoo Finance (`EURTRY=X`, `GBPTRY=X`) | Frankfurter (ECB günlük kur) | Gecikmeli veya günlük referans kur. |
+| **Altın, Gümüş, Platin, Paladyum (Gram)** | Gold API (`XAU`, `XAG`, `XPT`, `XPD`) | USD/TRY × Ons / `31.1034768` | Gecikmeli spot ons fiyatından gram TL hesaplanır. |
+| **Bakır (Gram)** | Yahoo Finance (`HG=F` COMEX) | USD/TRY × lb / `453.59237` | Gold API `XCU` desteklemediği için (HTTP 404) gecikmeli vadeli kontrat fiyatı kullanılır. |
 
-InvestiQ uygulamasını cihazınıza veya bilgisayarınıza kurmak için aşağıdaki adımları takip edebilirsiniz.
+- Bir sağlayıcıya erişilemezse son bilinen önbellek fiyatı açıkça **"Eski Veri"** etiketiyle gösterilir.
+- Önbellekte veri yoksa kullanıcıya açık hata/erişilemedi durumu gösterilir; eksik fiyatlar sıfır olarak değerlendirilmez (portföy toplamında maliyet bazlı değerleme yapılır ve uyarı gösterilir).
 
-📱 Android Cihazlar İçin (APK Yükleme)
+---
 
-1.APK Dosyasını İndirin: En son yayınlanan InvestiQ APK dosyasını Releases sayfasından indirin.
+## Gerçek Depolama Teknolojileri ve Çevrimdışı Kullanım Sınırları
 
-2.Bilinmeyen Kaynaklara İzin Verin: Cihazınızın Ayarlar > Güvenlik bölümüne gidin ve Bilinmeyen Kaynaklardan Uygulama Yüklemeye İzin Ver seçeneğini etkinleştirin.
+- **Android (Capacitor Native)**: `@capacitor-community/sqlite` ile cihaz içi kalıcı SQLite veritabanı (`PRAGMA foreign_keys = ON`, transaction ve cascade desteği). Eski sürümlerden gelen `localStorage` verileri uygulama açılışında kayıpsız ve idempotent olarak SQLite'a aktarılır; aktarım başarısız olursa mevcut `localStorage` verileri korunur.
+- **Web Tarayıcı (Çevrimdışı Mod)**: `localStorage` tabanlı adaptör (`WebStorageAdapter`).
+- **İsteğe Bağlı Sunucu Modu (Çevrimiçi)**: Node.js + Express + `better-sqlite3` (`server.ts`), kullanıcı kayıt/giriş (scrypt + HMAC-SHA256 bearer token) ve kullanıcı bazlı veri izolasyonu ile çalışır.
+- **Çevrimdışı Sınırlar**:
+  - Portföy, gelir, gider, bütçe ve abonelik kayıtları internet olmadan tamamen çalışır.
+  - Güncel piyasa fiyatları için internet bağlantısı gerekir.
+  - **Otomatik bulut senkronizasyonu yoktur**; çevrimdışı cihaz verileri ile isteğe bağlı sunucu verileri ayrıdır.
 
-3.APK Dosyasını Kurun: İndirdiğiniz APK dosyasına dokunarak kurulumu başlatın.
+---
 
-💻 Bilgisayarda Kurulum (Emülatör)
+## Geliştirme Teknolojileri
 
-Uygulamayı bilgisayarınızda denemek için bir Android emülatörü kullanabilirsiniz:
+- **Frontend**: React 19, TypeScript, Vite 6, TailwindCSS 4, Recharts, Motion, Lucide React
+- **Mobil Paketleme**: Capacitor 8 (`@capacitor/core`, `@capacitor/android`, `@capacitor-community/sqlite`)
+- **İsteğe Bağlı Sunucu**: Node.js, Express 4, `better-sqlite3`
+- **Test ve CI**: Vitest, GitHub Actions (`.github/workflows/ci.yml`)
 
-1.Emülatör Kurun: BlueStacks, NoxPlayer veya Android Studio içindeki AVD Manager'ı indirin.
+---
 
-2.APK'yı Sürükleyin: İndirdiğiniz InvestiQ.apk dosyasını emülatör penceresine sürükleyip bırakın.
+## Geliştirme Süreci, Katkılar ve Doğrulama
 
-3.ADB ile Kurulum (Gelişmiş): Terminal üzerinden aşağıdaki komutu kullanabilirsiniz:
+- **Geliştirici Tercihleri ve Katkıları**: Proje reposunun sahibi (`AhmetKanyilmaz`) tarafından uygulama fikri, arayüz tasarımı, BIST/halka arz/fırsat maliyeti ürün kurgusu, Android APK dağıtım hedefi ve performans/güvenilirlik iyileştirme öncelikleri belirlenmiştir.
+- **Yapay Zekâ Destekli Geliştirme**: Performans optimizasyonları, merkezi veri sağlayıcı katmanı, modüler mimari ayrıştırma, Capacitor SQLite adaptörü, sunucu güvenlik sertleştirmesi, otomatik test paketi ve CI kalite kapısı yapay zekâ destekli mühendislik süreciyle geliştirilmiş ve yerel araçlarla doğrulanmıştır.
 
-Bash
-adb install InvestiQ.apk
+### Kurulum ve Doğrulama Komutları
 
-Geliştirme Teknolojileri
+```bash
+# Bağımlılıkları kur
+npm install
 
-InvestiQ, modern ve performanslı bir deneyim sunmak için şu teknolojilerle inşa edilmiştir:
+# TypeScript tip kontrolü
+npm run typecheck
 
-•
-Framework: Capacitor
+# Otomatik testleri çalıştır (Vitest)
+npm test
 
-•
-Frontend: React + Vite
+# Üretim derlemesi (Vite)
+npm run build
 
-•
-Styling: TailwindCSS
+# Üretim bağımlılık güvenlik taraması
+npm audit --omit=dev --audit-level=high
 
-•
-Veri Kaynakları: Binance API, Gold API,Yahoo Finance
+# Android projesini senkronize et ve Debug APK üret
+npx cap sync android
+cd android && ./gradlew assembleDebug
+```
 
-Katkıda Bulunma
+Sunucu modunu çalıştırmak için `.env.example` dosyasını `.env` olarak kopyalayıp `AUTH_SECRET` (üretimde en az 32 karakter) ve `CORS_ORIGINS` değerlerini tanımlayın, ardından `npm run dev` komutunu kullanın.
 
-Projenin geliştirilmesine katkıda bulunmak isterseniz, lütfen bir pull request göndermeden önce mevcut sorunları inceleyin.
+---
 
-Lisans
+## Lisans
 
 Bu proje MIT Lisansı altında lisanslanmıştır.
-
-
-
-
-
-
-
-
-
-
-
-
-

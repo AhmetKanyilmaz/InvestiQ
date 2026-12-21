@@ -102,12 +102,13 @@ export const InvestmentsView = React.memo(function InvestmentsView({
   };
 
   useEffect(() => {
+    setLiveQuote(null);
     if (symbol.trim().length < 3 && (type === 'STOCK' || type === 'CRYPTO')) {
-      setLiveQuote(null);
+      setIsFetchingPrice(false);
       return;
     }
     if (type !== 'STOCK' && type !== 'FX_GOLD' && type !== 'CRYPTO') {
-      setLiveQuote(null);
+      setIsFetchingPrice(false);
       return;
     }
 

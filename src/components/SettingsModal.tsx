@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { motion, AnimatePresence } from 'motion/react';
 import { Settings, Wifi, WifiOff, RefreshCw, Check, AlertCircle } from 'lucide-react';
 import { ConnectionMode, getApiBaseUrl, getConnectionMode, setConnectionSettings } from '../services/apiClient';
@@ -36,15 +37,31 @@ export const SettingsModal = React.memo(function SettingsModal({ isOpen, onClose
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 6000);
     try {
-      const res = await fetch(`${cleanUrl}/api/health`, {
-        method: 'GET',
-        headers: { Accept: 'application/json' },
-        signal: controller.signal,
-      });
-      if (res.ok) {
+      let ok = false;
+      let status = 0;
+      const healthUrl = `${cleanUrl}/api/health`;
+      if (Capacitor.isNativePlatform() && /^https?:\/\//i.test(healthUrl)) {
+        const nativeRes = await CapacitorHttp.get({
+          url: healthUrl,
+          headers: { Accept: 'application/json' },
+          connectTimeout: 6000,
+          readTimeout: 6000,
+        });
+        status = nativeRes.status;
+        ok = status >= 200 && status < 300;
+      } else {
+        const res = await fetch(healthUrl, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        });
+        status = res.status;
+        ok = res.ok;
+      }
+      if (ok) {
         setTestResult({ success: true, message: 'Bağlantı Başarılı! Sunucu aktif ve yanıt veriyor.' });
       } else {
-        setTestResult({ success: false, message: `Sunucu hata kodu döndürdü: ${res.status}` });
+        setTestResult({ success: false, message: `Sunucu hata kodu döndürdü: ${status}` });
       }
     } catch {
       setTestResult({

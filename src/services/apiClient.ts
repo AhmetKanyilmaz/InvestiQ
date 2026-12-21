@@ -1,3 +1,4 @@
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import type { Asset, Budget, Expense, Income, MarketData, MarketQuote, Profile, Subscription } from '../types';
 import { localApi } from '../lib/localApi';
 import { MarketDataService, normalizeSymbol } from './marketData';
@@ -66,6 +67,39 @@ async function requestJson<T>(path: string, options: RequestInit = {}): Promise<
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...((options.headers as Record<string, string>) || {}),
   };
+
+  // On native Android/iOS, use CapacitorHttp to avoid WebView Mixed Content blocks when connecting to local servers
+  if (Capacitor.isNativePlatform() && /^https?:\/\//i.test(fullUrl)) {
+    let parsedBody: unknown = undefined;
+    if (typeof options.body === 'string') {
+      try {
+        parsedBody = JSON.parse(options.body);
+      } catch {
+        parsedBody = options.body;
+      }
+    }
+    const nativeRes = await CapacitorHttp.request({
+      url: fullUrl,
+      method: (options.method || 'GET').toUpperCase(),
+      headers,
+      data: parsedBody,
+      connectTimeout: 12_000,
+      readTimeout: 12_000,
+    });
+    let payload: any = nativeRes.data;
+    if (typeof payload === 'string') {
+      try {
+        payload = JSON.parse(payload);
+      } catch {
+        // leave as string
+      }
+    }
+    if (nativeRes.status < 200 || nativeRes.status >= 300) {
+      const msg = (payload && typeof payload.error === 'string' && payload.error) || `HTTP ${nativeRes.status}`;
+      throw new ApiError(msg, nativeRes.status);
+    }
+    return payload as T;
+  }
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12_000);

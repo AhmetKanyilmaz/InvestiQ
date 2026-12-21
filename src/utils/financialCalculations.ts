@@ -295,6 +295,48 @@ export function getNextBillingDate(billingDay: number, referenceDate: Date = new
   return new Date(nextMonthDate.getFullYear(), nextMonthDate.getMonth(), Math.min(safeDay, daysInNextMonth));
 }
 
+/**
+ * Convert an amount between two currencies using their TRY (or common base) exchange rates.
+ * Returns null if either rate is missing or non-positive (never silently returns 0).
+ */
+export function convertCurrency(
+  amount: number,
+  fromRateToBase: number | null | undefined,
+  toRateToBase: number | null | undefined,
+  decimals = 2
+): number | null {
+  if (!Number.isFinite(amount)) return null;
+  if (
+    fromRateToBase === null ||
+    fromRateToBase === undefined ||
+    !Number.isFinite(fromRateToBase) ||
+    fromRateToBase <= 0 ||
+    toRateToBase === null ||
+    toRateToBase === undefined ||
+    !Number.isFinite(toRateToBase) ||
+    toRateToBase <= 0
+  ) {
+    return null;
+  }
+  return roundDecimal((amount * fromRateToBase) / toRateToBase, decimals);
+}
+
+/**
+ * Compute monthly and annualized totals for active subscriptions using minor-unit summation.
+ */
+export function calculateSubscriptionTotals(
+  subscriptions: Array<{ amount: number; is_active: boolean }>
+): { monthlyTotal: number; annualTotal: number; activeCount: number } {
+  const active = subscriptions.filter((s) => s.is_active && Number.isFinite(s.amount) && s.amount > 0);
+  const monthlyTotal = sumCurrency(active.map((s) => s.amount), 2);
+  const annualTotal = multiplyAmount(monthlyTotal, 12, 2);
+  return {
+    monthlyTotal,
+    annualTotal,
+    activeCount: active.length,
+  };
+}
+
 export function calculateCashflowSummary(incomes: Income[], expenses: Expense[]) {
   const totalIncomes = sumCurrency(incomes.map((i) => i.amount), 2);
   const totalExpenses = sumCurrency(expenses.map((e) => e.amount), 2);

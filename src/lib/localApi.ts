@@ -1,4 +1,5 @@
 import { Profile, Asset, Expense, Income, Subscription, Budget, MarketData } from '../types';
+import { normalizeSymbol } from '../services/marketData';
 
 const KEYS = {
   PROFILES: 'local_profiles',
@@ -245,20 +246,46 @@ export const localApi = {
     };
   },
 
+  getWatchlistSymbols: async (): Promise<string[]> => {
+    initLocalDb();
+    return load<string[]>(KEYS.WATCHLIST, []);
+  },
+
   getWatchlist: async (): Promise<MarketData[]> => {
     initLocalDb();
     const symbols = load<string[]>(KEYS.WATCHLIST, []);
-    return symbols.map(s => ({ symbol: s, price: 0, change: 0 }));
+    return symbols.map(s => ({
+      symbol: s,
+      price: null,
+      change: null,
+      currency: 'TRY',
+      source: 'Yükleniyor',
+      updatedAt: null,
+      isDelayed: true,
+      isStale: false,
+      status: 'unavailable' as const,
+    }));
   },
 
-  addWatchlist: async (symbol: string): Promise<MarketData> => {
+  addWatchlist: async (rawSymbol: string): Promise<MarketData> => {
     initLocalDb();
+    const symbol = normalizeSymbol(rawSymbol);
     const symbols = load<string[]>(KEYS.WATCHLIST, []);
-    if (!symbols.includes(symbol)) {
+    if (symbol && !symbols.includes(symbol)) {
       symbols.push(symbol);
       save(KEYS.WATCHLIST, symbols);
     }
-    return { symbol, price: 0, change: 0 };
+    return {
+      symbol,
+      price: null,
+      change: null,
+      currency: 'TRY',
+      source: 'Yükleniyor',
+      updatedAt: null,
+      isDelayed: true,
+      isStale: false,
+      status: 'unavailable',
+    };
   },
 
   deleteWatchlist: async (symbol: string): Promise<void> => {

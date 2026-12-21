@@ -39,46 +39,40 @@ import {
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line } from 'recharts';
 import { format } from 'date-fns';
 import { tr } from 'date-fns/locale';
-import { Profile, Asset, Expense, Income, OpportunityCost, MarketData, Subscription, Budget } from './types';
+import { Profile, Asset, Expense, Income, OpportunityCost, MarketData, MarketQuote, Subscription, Budget, AssetType } from './types';
 import { StockAutocomplete } from './components/StockAutocomplete';
 import { getSectorForSymbol } from './data/bistSectors';
 import { localApi } from './lib/localApi';
+import { MarketDataService, normalizeSymbol } from './services/marketData';
 
 // --- API Services ---
 const API_BASE_URL_KEY = 'api_server_url';
-const DEFAULT_FALLBACK_URL = 'https://ais-dev-jgezg7elcpnkz4o2kv5aq4-130856358189.europe-west3.run.app';
 
 export const getConnectionMode = (): 'cloud' | 'offline' => {
   const saved = localStorage.getItem('connection_mode');
   if (saved === 'cloud' || saved === 'offline') return saved;
-  
+
   // Default to offline on mobile/capacitor devices so they work immediately
   const origin = window.location.origin;
-  const isMobile = origin.includes('file://') || 
-                   origin === 'http://localhost' || 
+  const isMobile = origin.includes('file://') ||
+                   origin === 'http://localhost' ||
                    (origin.includes('localhost') && !origin.includes(':3000')) ||
-                   origin.startsWith('capacitor://') || 
+                   origin.startsWith('capacitor://') ||
                    origin.startsWith('ionic://');
-                   
+
   return isMobile ? 'offline' : 'cloud';
 };
 
 export const getApiBaseUrl = () => {
   const saved = localStorage.getItem(API_BASE_URL_KEY);
   if (saved) return saved.trim().replace(/\/$/, '');
-
-  const origin = window.location.origin;
-  const isLocalDevice = origin.includes('file://') || 
-                        origin === 'http://localhost' || 
-                        (origin.includes('localhost') && !origin.includes(':3000')) ||
-                        origin.startsWith('capacitor://') || 
-                        origin.startsWith('ionic://');
-                        
-  if (isLocalDevice) {
-    return DEFAULT_FALLBACK_URL;
-  }
   return '';
 };
+
+const marketService = new MarketDataService({
+  getApiBaseUrl,
+  isCloudMode: () => getConnectionMode() === 'cloud',
+});
 
 const customFetch = (path: string, options?: RequestInit) => {
   const baseUrl = getApiBaseUrl();
@@ -200,9 +194,29 @@ const api = {
     return customFetch(`/api/budgets/${id}`, { method: 'DELETE' });
   },
 
-  getWatchlist: async () => {
-    if (getConnectionMode() === 'offline') return localApi.getWatchlist();
-    return (await customFetch('/api/market/watchlist')).json();
+  getWatchlist: async (): Promise<MarketData[]> => {
+    if (getConnectionMode() === 'offline') {
+      const symbols = await localApi.getWatchlistSymbols();
+      const quotesMap = await marketService.getQuotes(symbols);
+      return symbols.map((sym) => {
+        const normalized = normalizeSymbol(sym);
+        return quotesMap[normalized] || {
+          symbol: normalized,
+          price: null,
+          change: null,
+          currency: 'TRY',
+          source: 'Erişilemedi',
+          updatedAt: null,
+          isDelayed: true,
+          isStale: false,
+          status: 'unavailable' as const,
+          error: 'Veri alınamadı',
+        };
+      });
+    }
+    const res = await customFetch('/api/market/watchlist');
+    if (!res.ok) return [];
+    return res.json();
   },
   addWatchlist: async (symbol: string) => {
     if (getConnectionMode() === 'offline') return localApi.addWatchlist(symbol);
@@ -215,65 +229,15 @@ const api = {
   },
   deleteWatchlist: async (symbol: string) => {
     if (getConnectionMode() === 'offline') return localApi.deleteWatchlist(symbol);
-    return customFetch(`/api/market/watchlist/${symbol}`, { method: 'DELETE' });
+    return customFetch(`/api/market/watchlist/${encodeURIComponent(symbol)}`, { method: 'DELETE' });
   },
 
-  getMarketPrice: async (symbol: string) => {
-    const metals: Record<string, string> = {
-      'ALTIN_GRAM': 'XAU',
-      'GUMUS_GRAM': 'XAG',
-      'PLATIN_GRAM': 'XPT',
-      'PALADYUM_GRAM': 'XPD',
-      'BAKIR_GRAM': 'XCU'
-    };
-    
-    if (symbol === 'USDTRY' || metals[symbol]) {
-      try {
-        const usdtRes = await fetch("https://api.binance.com/api/v3/ticker/price?symbol=USDTTRY");
-        const usdtData = await usdtRes.json();
-        const usdTry = parseFloat(usdtData.price);
-        
-        if (symbol === 'USDTRY') return { price: usdTry, change: 0 };
-        
-        const metalRes = await fetch(`https://api.gold-api.com/price/${metals[symbol]}`);
-        const metalData = await metalRes.json();
-        const onsUsd = parseFloat(metalData.price);
-        const gramTl = (onsUsd * usdTry) / 31.1035;
-        return { price: gramTl, change: 0 };
-      } catch (e) {
-        console.error("Emtia fetch error:", e);
-        // Realistic fallback for offline
-        return { price: symbol === 'ALTIN_GRAM' ? 2500 : 32, change: 0 };
-      }
-    }
+  getMarketPrice: async (symbol: string, options?: { signal?: AbortSignal; assetType?: string; forceRefresh?: boolean }): Promise<MarketQuote> => {
+    return marketService.getQuote(symbol, options);
+  },
 
-    if (getConnectionMode() === 'offline') {
-      try {
-        const res = await customFetch(`/api/market/${symbol}`);
-        if (res.ok) {
-          const data = await res.json();
-          return { price: data.price, change: data.change || 0 };
-        }
-      } catch {
-        // Fallback below
-      }
-      let hash = 0;
-      for (let i = 0; i < symbol.length; i++) {
-        hash = symbol.charCodeAt(i) + ((hash << 5) - hash);
-      }
-      const basePrice = Math.abs(hash % 300) + 15;
-      const change = ((hash % 50) - 25) / 10;
-      return { price: basePrice, change };
-    }
-
-    try {
-      const res = await customFetch(`/api/market/${symbol}`);
-      if (!res.ok) return null;
-      const data = await res.json();
-      return { price: data.price, change: data.change || 0 };
-    } catch {
-      return null;
-    }
+  getMarketPricesBatch: async (symbols: string[], options?: { signal?: AbortSignal; forceRefresh?: boolean }): Promise<Record<string, MarketQuote>> => {
+    return marketService.getQuotes(symbols, options);
   }
 };
 
@@ -285,7 +249,7 @@ export default function App() {
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [incomes, setIncomes] = useState<Income[]>([]);
   const [budgets, setBudgets] = useState<any[]>([]);
-  const [marketPrices, setMarketPrices] = useState<Record<string, { price: number, change: number }>>({});
+  const [marketPrices, setMarketPrices] = useState<Record<string, MarketQuote>>({});
   const [watchlist, setWatchlist] = useState<MarketData[]>([]);
   const [loading, setLoading] = useState(true);
   const [notifications, setNotifications] = useState<string[]>([]);
@@ -313,9 +277,13 @@ export default function App() {
     setTesting(true);
     setTestResult(null);
     const cleanUrl = tempUrl.trim().replace(/\/$/, '');
+    if (!cleanUrl && window.location.protocol !== 'http:' && window.location.protocol !== 'https:') {
+      setTestResult({ success: false, message: 'Lütfen geçerli bir sunucu API adresi girin.' });
+      setTesting(false);
+      return;
+    }
     try {
-      // Use fallback URL if input is empty
-      const targetUrl = cleanUrl || 'https://ais-dev-jgezg7elcpnkz4o2kv5aq4-130856358189.europe-west3.run.app';
+      const targetUrl = cleanUrl;
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 6000); // 6s timeout
 
@@ -419,13 +387,9 @@ export default function App() {
       setBudgets(b);
       setWatchlist(w);
       
-      // Fetch market prices for unique symbols
-      const uniqueSymbols = [...new Set(a.map((asset: Asset) => asset.symbol))];
-      const prices: Record<string, { price: number, change: number }> = {};
-      await Promise.all(uniqueSymbols.map(async (sym) => {
-        const data = await api.getMarketPrice(sym as string);
-        if (data) prices[sym as string] = data;
-      }));
+      // Fetch market prices for unique symbols via centralized deduplicated batch service
+      const uniqueSymbols: string[] = Array.from(new Set<string>(a.map((asset: Asset) => normalizeSymbol(asset.symbol, asset.type))));
+      const prices = await api.getMarketPricesBatch(uniqueSymbols);
       setMarketPrices(prices);
     } catch (error) {
       console.error("Error fetching data:", error);
@@ -1200,22 +1164,45 @@ function DashboardView({ isDarkMode, totalPortfolio, totalExpenses, totalIncomes
         {watchlist && watchlist.length > 0 ? (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
             {watchlist.map((item: MarketData) => {
-              const isPositive = item.change >= 0;
+              const hasPrice = item.price !== null && Number.isFinite(item.price);
+              const changeVal = item.change ?? 0;
+              const isPositive = changeVal >= 0;
               const displayName = item.symbol === 'XU100.IS' ? 'BIST 100' : item.symbol.replace('.IS', '');
+              const updatedLabel = item.updatedAt ? format(new Date(item.updatedAt), 'HH:mm', { locale: tr }) : null;
               return (
-                <div key={item.symbol} className="p-4 rounded-xl border border-slate-200/50 dark:border-slate-700/50 bg-gradient-to-br from-slate-50/80 to-slate-100/50 dark:from-slate-900/80 dark:to-slate-950/50 backdrop-blur-sm flex flex-col relative group">
-                  <button 
+                <div key={item.symbol} className="p-4 rounded-xl border border-slate-200/50 dark:border-slate-700/50 bg-gradient-to-br from-slate-50/80 to-slate-100/50 dark:from-slate-900/80 dark:to-slate-950/50 flex flex-col relative group">
+                  <button
                     onClick={() => handleDeleteWatchlist(item.symbol)}
                     className="absolute top-2 right-2 text-slate-300 hover:text-rose-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                    aria-label={`${displayName} sil`}
                   >
                     <Trash2 size={14} />
                   </button>
-                  <span className="font-bold text-slate-700 dark:text-slate-300 text-sm">{displayName}</span>
-                  <span className="text-lg font-bold mt-1">₺{item.price.toFixed(2)}</span>
-                  <div className={`flex items-center gap-1 text-sm font-medium mt-1 ${isPositive ? 'text-emerald-600' : 'text-rose-500'}`}>
-                    {isPositive ? <ArrowUpRight size={16} /> : <ArrowDownRight size={16} />}
-                    <span>{Math.abs(item.change).toFixed(2)}%</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-bold text-slate-700 dark:text-slate-300 text-sm">{displayName}</span>
+                    {item.isStale && (
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 font-semibold">Eski</span>
+                    )}
                   </div>
+                  {hasPrice ? (
+                    <>
+                      <span className="text-lg font-bold mt-1">₺{item.price!.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                      {item.change !== null && (
+                        <div className={`flex items-center gap-1 text-sm font-medium mt-1 ${isPositive ? 'text-emerald-600' : 'text-rose-500'}`}>
+                          {isPositive ? <ArrowUpRight size={16} /> : <ArrowDownRight size={16} />}
+                          <span>{Math.abs(changeVal).toFixed(2)}%</span>
+                        </div>
+                      )}
+                      <span className="text-[10px] text-slate-400 dark:text-slate-500 mt-1.5 truncate" title={item.source}>
+                        {item.source}{updatedLabel ? ` • ${updatedLabel}` : ''}
+                      </span>
+                    </>
+                  ) : (
+                    <div className="mt-2">
+                      <span className="text-xs font-medium text-rose-500 dark:text-rose-400">Veri alınamadı</span>
+                      {item.error && <p className="text-[10px] text-slate-400 mt-0.5">{item.error}</p>}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -1261,6 +1248,8 @@ function DashboardView({ isDarkMode, totalPortfolio, totalExpenses, totalIncomes
 
 const COMMODITIES = [
   { id: 'USDTRY', name: 'Dolar (USD/TRY)' },
+  { id: 'EURTRY', name: 'Euro (EUR/TRY)' },
+  { id: 'GBPTRY', name: 'Sterlin (GBP/TRY)' },
   { id: 'ALTIN_GRAM', name: 'Altın (Gram)' },
   { id: 'GUMUS_GRAM', name: 'Gümüş (Gram)' },
   { id: 'PLATIN_GRAM', name: 'Platin (Gram)' },
@@ -1268,16 +1257,25 @@ const COMMODITIES = [
   { id: 'BAKIR_GRAM', name: 'Bakır (Gram)' },
 ];
 
+const CRYPTO_PRESETS = [
+  { id: 'BTCTRY', name: 'Bitcoin (BTC)' },
+  { id: 'ETHTRY', name: 'Ethereum (ETH)' },
+  { id: 'SOLTRY', name: 'Solana (SOL)' },
+  { id: 'BNBTRY', name: 'BNB' },
+  { id: 'XRPTRY', name: 'XRP' },
+  { id: 'AVAXTRY', name: 'Avalanche (AVAX)' },
+];
+
 function InvestmentsView({ isDarkMode, assets, profiles, marketPrices, onRefresh }: any) {
   const [subTab, setSubTab] = useState<'assets' | 'status'>('status');
   const [symbol, setSymbol] = useState('');
-  const [type, setType] = useState<'STOCK' | 'IPO' | 'FUND' | 'FX_GOLD'>('STOCK');
+  const [type, setType] = useState<AssetType>('STOCK');
   const [quantity, setQuantity] = useState('');
   const [price, setPrice] = useState('');
   const [profileId, setProfileId] = useState(profiles[0]?.id || '');
   const [ipoDays, setIpoDays] = useState('0');
   const [isFetchingPrice, setIsFetchingPrice] = useState(false);
-  const [livePrice, setLivePrice] = useState<number | null>(null);
+  const [liveQuote, setLiveQuote] = useState<MarketQuote | null>(null);
   
   const [plTimeframe, setPlTimeframe] = useState<'ALL_TIME' | 'TODAY'>('ALL_TIME');
   const [expandedAssetId, setExpandedAssetId] = useState<number | null>(null);
@@ -1293,45 +1291,42 @@ function InvestmentsView({ isDarkMode, assets, profiles, marketPrices, onRefresh
     setExpandedCards(prev => ({ ...prev, [card]: !prev[card] }));
   };
 
-  // Sahte geçmiş verisi oluşturucu (gerçek API olmadığı için simüle ediyoruz)
-  const generateMockHistoricalData = (averageCost: number, currentPrice: number, days: number = 30) => {
-    const data = [];
-    const now = new Date();
-    for (let i = days; i >= 0; i--) {
-      const date = new Date(now);
-      date.setDate(date.getDate() - i);
-      
-      const progress = (days - i) / days;
-      const baseValue = averageCost + (currentPrice - averageCost) * progress;
-      const noise = baseValue * (Math.random() * 0.04 - 0.02); // %2 rastgele dalgalanma
-      
-      data.push({
-        date: format(date, 'dd MMM', { locale: tr }),
-        price: i === 0 ? currentPrice : i === days ? averageCost : baseValue + noise
-      });
-    }
-    return data;
-  };
-
   useEffect(() => {
-    if (symbol.length < 3 && type === 'STOCK') {
-      setLivePrice(null);
+    if (symbol.trim().length < 3 && (type === 'STOCK' || type === 'CRYPTO')) {
+      setLiveQuote(null);
       return;
     }
-    if (type !== 'STOCK' && type !== 'FX_GOLD') return;
+    if (type !== 'STOCK' && type !== 'FX_GOLD' && type !== 'CRYPTO') {
+      setLiveQuote(null);
+      return;
+    }
 
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       setIsFetchingPrice(true);
-      const fetchedData = await api.getMarketPrice(symbol);
-      if (fetchedData) {
-        setLivePrice(fetchedData.price);
-        setPrice((prev) => prev === '' ? fetchedData.price.toString() : prev);
-      } else {
-        setLivePrice(null);
+      try {
+        const fetchedData = await api.getMarketPrice(symbol, { signal: controller.signal, assetType: type });
+        if (!controller.signal.aborted) {
+          setLiveQuote(fetchedData);
+          if (fetchedData.price !== null) {
+            setPrice((prev) => prev === '' ? fetchedData.price!.toFixed(2) : prev);
+          }
+        }
+      } catch (err) {
+        if ((err as Error)?.name !== 'AbortError' && !controller.signal.aborted) {
+          setLiveQuote(null);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsFetchingPrice(false);
+        }
       }
-      setIsFetchingPrice(false);
-    }, 600);
-    return () => clearTimeout(timer);
+    }, 500);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [symbol, type]);
 
   const handleAdd = async (e: React.FormEvent) => {
@@ -1433,6 +1428,7 @@ function InvestmentsView({ isDarkMode, assets, profiles, marketPrices, onRefresh
 
   const groupedAssets = {
     STOCK: enrichedAssets.filter((a: any) => a.type === 'STOCK'),
+    CRYPTO: enrichedAssets.filter((a: any) => a.type === 'CRYPTO'),
     FUND: enrichedAssets.filter((a: any) => a.type === 'FUND'),
     IPO: enrichedAssets.filter((a: any) => a.type === 'IPO'),
     FX_GOLD: enrichedAssets.filter((a: any) => a.type === 'FX_GOLD'),
@@ -1440,6 +1436,7 @@ function InvestmentsView({ isDarkMode, assets, profiles, marketPrices, onRefresh
 
   const groupLabels: Record<string, string> = {
     STOCK: 'Hisseler',
+    CRYPTO: 'Kripto Paralar',
     FUND: 'Fonlar',
     IPO: 'Halka Arzlar',
     FX_GOLD: 'Emtia / Döviz'
@@ -1910,6 +1907,7 @@ function InvestmentsView({ isDarkMode, assets, profiles, marketPrices, onRefresh
             className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
           >
             <option value="STOCK">Hisse Senedi (BIST)</option>
+            <option value="CRYPTO">Kripto Para</option>
             <option value="FUND">Yatırım Fonu</option>
             <option value="IPO">Halka Arz</option>
             <option value="FX_GOLD">Emtia / Döviz</option>
@@ -1937,8 +1935,31 @@ function InvestmentsView({ isDarkMode, assets, profiles, marketPrices, onRefresh
             )}
             {isFetchingPrice && <span className="absolute right-3 top-3 text-xs text-slate-400 dark:text-slate-500 font-medium">Bulunuyor...</span>}
           </div>
-          {livePrice !== null && !isFetchingPrice && (type === 'STOCK' || type === 'FX_GOLD') && (
-            <p className="text-xs text-emerald-600 mt-1 font-medium">Anlık Fiyat: ₺{livePrice.toFixed(2)}</p>
+          {liveQuote && !isFetchingPrice && (type === 'STOCK' || type === 'FX_GOLD' || type === 'CRYPTO') && (
+            liveQuote.price !== null ? (
+              <p className="text-xs text-emerald-600 mt-1 font-medium">
+                {liveQuote.isDelayed ? 'Gecikmeli Fiyat' : 'Güncel Fiyat'}: ₺{liveQuote.price.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}
+                <span className="text-[10px] text-slate-400 ml-1">({liveQuote.source}{liveQuote.isStale ? ' • Eski Veri' : ''})</span>
+              </p>
+            ) : (
+              <p className="text-xs text-amber-600 dark:text-amber-400 mt-1 font-medium">
+                {liveQuote.error || 'Piyasa fiyatı alınamadı — maliyeti manuel girebilirsiniz.'}
+              </p>
+            )
+          )}
+          {type === 'CRYPTO' && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {CRYPTO_PRESETS.map(c => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setSymbol(c.id)}
+                  className="px-2 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-400 text-xs font-medium rounded-md transition-colors"
+                >
+                  {c.name}
+                </button>
+              ))}
+            </div>
           )}
           {type === 'FX_GOLD' && (
             <div className="mt-2 flex flex-wrap gap-2">
@@ -2083,30 +2104,23 @@ function InvestmentsView({ isDarkMode, assets, profiles, marketPrices, onRefresh
                             </div>
                           </div>
 
-                          <div className="h-40 md:h-56 w-full mb-3 md:mb-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 p-2 md:p-4 flex flex-col">
-                            <h6 className="text-[10px] md:text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1 md:mb-2 ml-2">30 Günlük Performans (Simülasyon)</h6>
-                            <div className="flex-1 min-h-0">
-                              <ResponsiveContainer width="100%" height="100%">
-                                <LineChart data={generateMockHistoricalData(asset.average_cost, asset.currentPrice)} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
-                                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDarkMode ? '#334155' : '#f1f5f9'} />
-                                  <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fontSize: 9, fill: isDarkMode ? '#94a3b8' : '#64748b' }} dy={5} minTickGap={20} />
-                                  <YAxis domain={['auto', 'auto']} axisLine={false} tickLine={false} tick={{ fontSize: 9, fill: isDarkMode ? '#94a3b8' : '#64748b' }} tickFormatter={(value) => `₺${value.toFixed(2)}`} />
-                                  <Tooltip 
-                                    cursor={{ stroke: isDarkMode ? '#334155' : '#e2e8f0', strokeWidth: 1, strokeDasharray: '3 3' }}
-                                    contentStyle={{ 
-                                      backgroundColor: isDarkMode ? '#0f172a' : '#ffffff',
-                                      borderColor: isDarkMode ? '#1e293b' : '#f1f5f9',
-                                      color: isDarkMode ? '#f8fafc' : '#0f172a',
-                                      borderRadius: '8px', 
-                                      boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
-                                      fontSize: '10px',
-                                      padding: '4px 8px'
-                                    }}
-                                    formatter={(value: number) => [`₺${value.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}`, 'Fiyat']}
-                                  />
-                                  <Line type="monotone" dataKey="price" stroke={asset.allTimeProfit >= 0 ? '#10b981' : '#f43f5e'} strokeWidth={2} dot={false} activeDot={{ r: 3 }} isAnimationActive={true} animationDuration={1500} animationEasing="ease-in-out" />
-                                </LineChart>
-                              </ResponsiveContainer>
+                          <div className="mb-3 md:mb-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 p-3 md:p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <span className="font-semibold text-slate-600 dark:text-slate-300">Veri Kaynağı & Durumu</span>
+                              {(() => {
+                                const q = marketPrices[normalizeSymbol(asset.symbol, asset.type)] as MarketQuote | undefined;
+                                if (asset.type === 'IPO') {
+                                  return <span className="text-indigo-600 dark:text-indigo-400 font-medium">Halka Arz Tavan Projeksiyonu ({asset.ipo_days} gün)</span>;
+                                }
+                                if (!q || q.price === null) {
+                                  return <span className="text-amber-600 dark:text-amber-400 font-medium">Piyasa fiyatı erişilemedi (Maliyet esas alındı)</span>;
+                                }
+                                return (
+                                  <span className={q.isStale ? 'text-amber-600 dark:text-amber-400 font-medium' : 'text-emerald-600 dark:text-emerald-400 font-medium'}>
+                                    {q.source} {q.isStale ? '• Eski Veri' : ''} {q.updatedAt ? `• ${format(new Date(q.updatedAt), 'dd MMM HH:mm', { locale: tr })}` : ''}
+                                  </span>
+                                );
+                              })()}
                             </div>
                           </div>
                           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-0">

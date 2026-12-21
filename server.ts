@@ -3,6 +3,8 @@ import { createServer as createViteServer } from "vite";
 import Database from "better-sqlite3";
 import path from "path";
 import { fileURLToPath } from "url";
+import { getServerMarketQuote, getServerMarketQuotes } from "./src/server/marketProvider";
+import { normalizeSymbol } from "./src/services/marketData";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -135,11 +137,8 @@ async function startServer() {
   app.post("/api/assets", (req, res) => {
     const { profile_id, symbol, type, quantity, average_cost, ipo_days } = req.body;
     
-    // BIST Veri Uyumluluğu: Ensure .IS suffix
-    let formattedSymbol = symbol.toUpperCase();
-    if (!formattedSymbol.endsWith('.IS')) {
-      formattedSymbol += '.IS';
-    }
+    // Normalize symbol based on asset type (avoid appending .IS to commodities/FX/crypto)
+    const formattedSymbol = normalizeSymbol(symbol, type);
 
     const result = db.prepare(
       "INSERT INTO assets (profile_id, symbol, type, quantity, average_cost, ipo_days) VALUES (?, ?, ?, ?, ?, ?)"
@@ -166,23 +165,12 @@ async function startServer() {
       "INSERT INTO expenses (amount, description, category) VALUES (?, ?, ?)"
     ).run(amount, description, category);
     
-    // Fırsat Maliyeti Analizi (Opportunity Cost)
+    // Fırsat Maliyeti Analizi (Opportunity Cost) — uses cached, rate-limited provider
     const popularStocks = ['THYAO.IS', 'TUPRS.IS', 'FROTO.IS', 'ASELS.IS', 'BIMAS.IS', 'EREGL.IS', 'KCHOL.IS', 'AKBNK.IS', 'SISE.IS', 'ENKAI.IS'];
-    
-    const prices: { stock: string, price: number }[] = [];
-    
-    await Promise.all(popularStocks.map(async (stock) => {
-      try {
-        const yfRes = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${stock}`);
-        if (yfRes.ok) {
-          const data = await yfRes.json();
-          const price = data.chart?.result?.[0]?.meta?.regularMarketPrice;
-          if (price) prices.push({ stock, price });
-        }
-      } catch (e) {
-        // ignore
-      }
-    }));
+    const quotes = await getServerMarketQuotes(popularStocks, 4);
+    const prices = quotes
+      .filter((q): q is typeof q & { price: number } => q.price !== null && q.price > 0)
+      .map((q) => ({ stock: q.symbol, price: q.price }));
 
     let oppCost = null;
     if (prices.length > 0) {
@@ -362,50 +350,40 @@ async function startServer() {
     res.json({ success: true, processedCount, notifications });
   });
 
-  // --- Market Data (Proxy for Yahoo Finance) ---
+  // --- Market Data (Centralized Resilient Provider) ---
   app.get("/api/market/watchlist", async (req, res) => {
     const rows = db.prepare("SELECT symbol FROM watchlist ORDER BY id ASC").all() as { symbol: string }[];
     const symbols = rows.map(r => r.symbol);
-    
+
     try {
-      const promises = symbols.map(async (sym) => {
-        try {
-          const yfRes = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${sym}`);
-          if (!yfRes.ok) return null;
-          const data = await yfRes.json();
-          const meta = data.chart?.result?.[0]?.meta;
-          if (!meta) return null;
-          
-          const price = meta.regularMarketPrice;
-          const prevClose = meta.chartPreviousClose || meta.previousClose;
-          let change = 0;
-          if (price && prevClose) {
-            change = ((price - prevClose) / prevClose) * 100;
-          }
-          
-          return { symbol: sym, price, change };
-        } catch (e) {
-          return null;
-        }
-      });
-      
-      const results = (await Promise.all(promises)).filter(Boolean);
+      const results = await getServerMarketQuotes(symbols, 5);
       res.json(results);
-    } catch (e) {
+    } catch {
       res.status(500).json({ error: "Failed to fetch watchlist" });
+    }
+  });
+
+  app.get("/api/market/batch", async (req, res) => {
+    const raw = typeof req.query.symbols === "string" ? req.query.symbols : "";
+    const symbols = raw.split(",").map(s => s.trim()).filter(Boolean).slice(0, 50);
+    if (symbols.length === 0) {
+      res.json([]);
+      return;
+    }
+    try {
+      const results = await getServerMarketQuotes(symbols, 5);
+      res.json(results);
+    } catch {
+      res.status(500).json({ error: "Failed to fetch batch market data" });
     }
   });
 
   app.post("/api/market/watchlist", (req, res) => {
     try {
-      let { symbol } = req.body;
-      if (!symbol) return res.status(400).json({ error: "Symbol required" });
-      symbol = symbol.toUpperCase();
-      if (!symbol.endsWith('.IS') && symbol !== 'XU100') {
-        symbol += '.IS';
-      } else if (symbol === 'XU100') {
-        symbol = 'XU100.IS';
-      }
+      const rawSymbol = req.body?.symbol;
+      if (!rawSymbol || typeof rawSymbol !== "string") return res.status(400).json({ error: "Symbol required" });
+      const symbol = normalizeSymbol(rawSymbol);
+      if (!symbol) return res.status(400).json({ error: "Invalid symbol" });
       
       db.prepare("INSERT INTO watchlist (symbol) VALUES (?)").run(symbol);
       res.json({ success: true, symbol });
@@ -423,29 +401,20 @@ async function startServer() {
       const { symbol } = req.params;
       db.prepare("DELETE FROM watchlist WHERE symbol = ?").run(symbol);
       res.json({ success: true });
-    } catch (e) {
+    } catch {
       res.status(500).json({ error: "Failed to delete symbol" });
     }
   });
 
   app.get("/api/market/:symbol", async (req, res) => {
     try {
-      let symbol = req.params.symbol.toUpperCase();
-      if (!symbol.endsWith('.IS')) {
-        symbol += '.IS';
+      const quote = await getServerMarketQuote(req.params.symbol);
+      if (quote.price === null) {
+        res.status(503).json(quote);
+        return;
       }
-      const yfRes = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}`);
-      if (!yfRes.ok) throw new Error("Failed to fetch");
-      const data = await yfRes.json();
-      const meta = data.chart?.result?.[0]?.meta;
-      const price = meta?.regularMarketPrice;
-      const prevClose = meta?.chartPreviousClose || meta?.previousClose;
-      let change = 0;
-      if (price && prevClose) {
-        change = ((price - prevClose) / prevClose) * 100;
-      }
-      res.json({ symbol, price, change });
-    } catch (e) {
+      res.json(quote);
+    } catch {
       res.status(500).json({ error: "Failed to fetch market data" });
     }
   });
